@@ -1,0 +1,9 @@
+DROP TABLE IF EXISTS cashier_schedules;
+DROP TABLE IF EXISTS inventory_batches;
+DROP TABLE IF EXISTS customer_point_logs;
+DROP TABLE IF EXISTS loyalty_settings;
+DROP TABLE IF EXISTS promotions;
+DROP TABLE IF EXISTS cashier_shifts;
+DROP TABLE IF EXISTS store_budgets;
+DROP TABLE IF EXISTS account_mutations;
+DROP TABLE IF EXISTS cash_accounts;

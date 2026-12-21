@@ -1,0 +1,12 @@
+version: "2"
+sql:
+  - engine: "mysql"
+    queries: "queries"
+    schema: "migrations"
+    gen:
+      go:
+        package: "db"
+        out: "pkg/database/db"
+        sql_package: "database/sql"
+        emit_json_tags: true
+        emit_interface: true

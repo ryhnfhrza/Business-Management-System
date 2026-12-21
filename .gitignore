@@ -1,0 +1,74 @@
+# Environment files
+.env
+.env.*
+!.env.example
+!.env.sample
+backend/.env
+backend/.env.*
+!backend/.env.example
+frontend/.env
+frontend/.env.*
+!frontend/.env.example
+
+# Go / Backend
+vendor/
+backend/bin/
+backend/tmp/
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+coverage.out
+coverage.html
+
+# Node / React / Vite
+node_modules/
+dist/
+build/
+coverage/
+.vite/
+*.tsbuildinfo
+*.local
+
+# IDE
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.example.json
+
+# OS
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Logs & Temporary
+*.log
+logs/
+tmp/
+temp/
+*.tmp
+*.swp
+*.bak
+
+# Database, Backups & Runtime Uploads
+*.sql.gz
+*.dump
+*.backup
+mysql-data/
+data/mysql/
+redis-data/
+uploads/
+backend/uploads/
+backend/tests/uploads/
+
+# AI / Internal Planning Docs
+PROJECT_GUIDELINES.md
+DESIGN.md
+docs/IMPLEMENTATION_ROADMAP.md
+
+# Dummy Seed Scripts
+backend/cmd/seed/
+backend/cmd/seed_history/
