@@ -9,7 +9,9 @@ import (
 	"github.com/google/uuid"
 
 	"business-management-saas/backend/internal/audit"
+	"business-management-saas/backend/internal/authorization"
 	"business-management-saas/backend/pkg/database"
+	"business-management-saas/backend/pkg/database/db"
 	apperrors "business-management-saas/backend/pkg/errors"
 )
 
@@ -45,9 +47,13 @@ func (s *Service) GetActiveShift(ctx context.Context, businessID, storeID, cashi
 }
 
 func (s *Service) populateLiveShiftSales(ctx context.Context, businessID string, sh *CashierShiftDTO) error {
+	return s.populateLiveShiftSalesTx(ctx, s.db, businessID, sh)
+}
+
+func (s *Service) populateLiveShiftSalesTx(ctx context.Context, executor db.DBTX, businessID string, sh *CashierShiftDTO) error {
 	var cashSales, nonCashSales int64
 	var trxCount int
-	err := s.db.QueryRowContext(ctx, `
+	err := executor.QueryRowContext(ctx, `
 		SELECT
 			COUNT(DISTINCT sa.id),
 			COALESCE(SUM(CASE WHEN pm.code = 'CASH' THEN p.amount ELSE 0 END), 0),
@@ -65,7 +71,7 @@ func (s *Service) populateLiveShiftSales(ctx context.Context, businessID string,
 	sh.TotalNonCashSales = nonCashSales
 
 	var cashIn, cashDrop, cashOut int64
-	if err := s.db.QueryRowContext(ctx, `
+	if err := executor.QueryRowContext(ctx, `
 		SELECT
 			COALESCE(SUM(CASE WHEN movement_type = 'CASH_IN' THEN amount ELSE 0 END), 0),
 			COALESCE(SUM(CASE WHEN movement_type = 'CASH_DROP' THEN amount ELSE 0 END), 0),
@@ -121,35 +127,45 @@ func (s *Service) CloseShift(ctx context.Context, businessID, shiftID, actorUser
 	}
 
 	var sh CashierShiftDTO
-	err := s.db.QueryRowContext(ctx, `
-		SELECT cs.id, cs.store_id, st.name, cs.cashier_id, u.name, cs.status, cs.opening_cash, cs.opened_at
-		FROM cashier_shifts cs
-		INNER JOIN stores st ON st.id = cs.store_id
-		INNER JOIN users u ON u.id = cs.cashier_id
-		WHERE cs.id = ? AND cs.business_id = ?
-	`, shiftID, businessID).Scan(&sh.ID, &sh.StoreID, &sh.StoreName, &sh.CashierID, &sh.CashierName, &sh.Status, &sh.OpeningCash, &sh.OpenedAt)
-	if err == sql.ErrNoRows {
-		return CashierShiftDTO{}, apperrors.NotFound("Shift kasir tidak ditemukan")
-	}
-	if err != nil {
-		return CashierShiftDTO{}, apperrors.InternalError(err)
-	}
-	if sh.Status != "OPEN" {
-		return CashierShiftDTO{}, apperrors.New(422, "SHIFT_ALREADY_CLOSED", "Shift sudah ditutup sebelumnya")
-	}
-
-	if err := s.populateLiveShiftSales(ctx, businessID, &sh); err != nil {
-		return CashierShiftDTO{}, err
-	}
-
+	var diff int64
 	now := time.Now().UTC()
-	diff := req.ActualCash - sh.ExpectedCash
 	var depositNull sql.NullString
 	if strings.TrimSpace(req.DepositAccountID) != "" {
 		depositNull = sql.NullString{String: strings.TrimSpace(req.DepositAccountID), Valid: true}
 	}
 
-	err = database.WithTx(ctx, s.db, func(tx *sql.Tx) error {
+	err := database.WithTx(ctx, s.db, func(tx *sql.Tx) error {
+		err := tx.QueryRowContext(ctx, `
+			SELECT cs.id, cs.store_id, st.name, cs.cashier_id, u.name, cs.status, cs.opening_cash, cs.opened_at
+			FROM cashier_shifts cs
+			INNER JOIN stores st ON st.id = cs.store_id
+			INNER JOIN users u ON u.id = cs.cashier_id
+			WHERE cs.id = ? AND cs.business_id = ?
+			FOR UPDATE
+		`, shiftID, businessID).Scan(&sh.ID, &sh.StoreID, &sh.StoreName, &sh.CashierID, &sh.CashierName, &sh.Status, &sh.OpeningCash, &sh.OpenedAt)
+		if err == sql.ErrNoRows {
+			return apperrors.NotFound("Shift kasir tidak ditemukan")
+		}
+		if err != nil {
+			return apperrors.InternalError(err)
+		}
+
+		if tc, ok := authorization.GetTenantContext(ctx); ok {
+			if _, err := authorization.ResolveStore(ctx, tx, businessID, actorUserID, tc.RoleName, sh.StoreID, false); err != nil {
+				return err
+			}
+		}
+
+		if sh.Status != "OPEN" {
+			return apperrors.New(422, "SHIFT_ALREADY_CLOSED", "Shift sudah ditutup sebelumnya")
+		}
+
+		if err := s.populateLiveShiftSalesTx(ctx, tx, businessID, &sh); err != nil {
+			return err
+		}
+
+		diff = req.ActualCash - sh.ExpectedCash
+
 		if _, err := tx.ExecContext(ctx, `
 			UPDATE cashier_shifts
 			SET status = 'CLOSED', expected_cash = ?, actual_cash = ?, cash_difference = ?,
@@ -294,17 +310,6 @@ func (s *Service) RecordShiftCashMovement(ctx context.Context, businessID, shift
 		return ShiftCashMovementDTO{}, apperrors.ValidationError("Nominal harus lebih dari 0")
 	}
 
-	var status string
-	if err := s.db.QueryRowContext(ctx, `SELECT status FROM cashier_shifts WHERE id = ? AND business_id = ?`, shiftID, businessID).Scan(&status); err != nil {
-		if err == sql.ErrNoRows {
-			return ShiftCashMovementDTO{}, apperrors.NotFound("Shift kasir tidak ditemukan")
-		}
-		return ShiftCashMovementDTO{}, apperrors.InternalError(err)
-	}
-	if status != "OPEN" {
-		return ShiftCashMovementDTO{}, apperrors.New(422, "SHIFT_ALREADY_CLOSED", "Mutasi kas hanya bisa dicatat saat shift OPEN")
-	}
-
 	var acctNull sql.NullString
 	if strings.TrimSpace(req.TargetAccountID) != "" {
 		acctNull = sql.NullString{String: strings.TrimSpace(req.TargetAccountID), Valid: true}
@@ -313,6 +318,24 @@ func (s *Service) RecordShiftCashMovement(ctx context.Context, businessID, shift
 	id := uuid.NewString()
 	now := time.Now().UTC()
 	err := database.WithTx(ctx, s.db, func(tx *sql.Tx) error {
+		var storeID, status string
+		if err := tx.QueryRowContext(ctx, `SELECT store_id, status FROM cashier_shifts WHERE id = ? AND business_id = ? FOR UPDATE`, shiftID, businessID).Scan(&storeID, &status); err != nil {
+			if err == sql.ErrNoRows {
+				return apperrors.NotFound("Shift kasir tidak ditemukan")
+			}
+			return apperrors.InternalError(err)
+		}
+
+		if tc, ok := authorization.GetTenantContext(ctx); ok {
+			if _, err := authorization.ResolveStore(ctx, tx, businessID, actorUserID, tc.RoleName, storeID, false); err != nil {
+				return err
+			}
+		}
+
+		if status != "OPEN" {
+			return apperrors.New(422, "SHIFT_ALREADY_CLOSED", "Mutasi kas hanya bisa dicatat saat shift OPEN")
+		}
+
 		if _, err := tx.ExecContext(ctx, `
 			INSERT INTO shift_cash_movements (id, business_id, shift_id, movement_type, amount, target_account_id, notes, created_by, created_at)
 			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)

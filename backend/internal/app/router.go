@@ -26,11 +26,16 @@ import (
 	"business-management-saas/backend/internal/report"
 	"business-management-saas/backend/internal/supplier"
 	"business-management-saas/backend/internal/transfer"
+	"business-management-saas/backend/pkg/logger"
 	"business-management-saas/backend/pkg/middleware"
 )
 
 // NewRouter builds the complete Modular Monolith HTTP router with all middlewares and Phase 2 routes.
 func NewRouter(cfg *configs.Config, sqlDB *sql.DB, log *slog.Logger) http.Handler {
+	logger.SetDefaultSecurityLogger(log)
+	if resolver, err := middleware.NewTrustedProxyResolver(cfg.TrustedProxies); err == nil {
+		middleware.SetDefaultClientIPResolver(resolver)
+	}
 	rateLimiter := middleware.NewAuthRateLimiter(5, 15*time.Minute)
 	auditSvc := audit.NewService(sqlDB)
 
@@ -95,7 +100,9 @@ func NewRouter(cfg *configs.Config, sqlDB *sql.DB, log *slog.Logger) http.Handle
 
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID)
-	r.Use(middleware.SecurityHeaders)
+	r.Use(middleware.SecurityHeadersWithConfig(middleware.SecurityHeadersConfig{
+		IsProduction: cfg.AppEnv == "production",
+	}))
 	r.Use(middleware.Recovery(log))
 	r.Use(middleware.RequestLogger(log))
 	r.Use(middleware.CORS(cfg.FrontendURL))

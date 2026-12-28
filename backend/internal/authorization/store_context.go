@@ -8,6 +8,8 @@ import (
 
 	"business-management-saas/backend/pkg/database/db"
 	apperrors "business-management-saas/backend/pkg/errors"
+	"business-management-saas/backend/pkg/logger"
+	"business-management-saas/backend/pkg/middleware"
 )
 
 // ResolveStore validates and returns the target store for operational requests (POS, Inventory, Purchase).
@@ -76,6 +78,14 @@ func ResolveStore(
 				return db.Store{}, apperrors.InternalError(err)
 			}
 			if cnt == 0 {
+				logger.LogSecurityEvent(ctx, nil, logger.SecurityEvent{
+					EventType:   logger.EventAccessDenied,
+					ActorUserID: userID,
+					BusinessID:  businessID,
+					RequestID:   middleware.GetRequestID(ctx),
+					Outcome:     "DENIED",
+					Reason:      "STORE_ACCESS_DENIED",
+				})
 				return db.Store{}, apperrors.New(403, "STORE_ACCESS_DENIED", "You do not have access to this store")
 			}
 		}

@@ -11,6 +11,7 @@ import (
 
 	"github.com/shopspring/decimal"
 
+	"business-management-saas/backend/internal/authorization"
 	"business-management-saas/backend/pkg/database/db"
 	apperrors "business-management-saas/backend/pkg/errors"
 )
@@ -317,6 +318,11 @@ func (s *service) GetCustomerAnalytics(ctx context.Context, businessID, storeID,
 }
 
 func (s *service) GetStoreComparison(ctx context.Context, businessID, period, startDate, endDate string) (*StoreComparisonResponse, error) {
+	if tc, ok := authorization.GetTenantContext(ctx); ok {
+		if tc.RoleName != authorization.RoleOwner && tc.RoleName != authorization.RoleFinance {
+			return nil, apperrors.New(403, "FORBIDDEN", "Store comparison is restricted to OWNER and FINANCE roles")
+		}
+	}
 	dr, _, err := s.resolveBusinessRange(ctx, businessID, period, startDate, endDate)
 	if err != nil {
 		return nil, err

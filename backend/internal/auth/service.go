@@ -17,6 +17,7 @@ import (
 	"business-management-saas/backend/pkg/database"
 	"business-management-saas/backend/pkg/database/db"
 	apperrors "business-management-saas/backend/pkg/errors"
+	"business-management-saas/backend/pkg/logger"
 	"business-management-saas/backend/pkg/middleware"
 	"business-management-saas/backend/pkg/security"
 )
@@ -236,36 +237,117 @@ func (s *service) Register(ctx context.Context, req RegisterRequest, clientIP st
 
 func (s *service) Login(ctx context.Context, req LoginRequest, clientIP string) (AuthResponse, SessionTokens, error) {
 	email := normalizeEmail(req.Email)
-	rateKey := "login:" + clientIP + ":" + email
-	if err := s.rateLimiter.Check(rateKey); err != nil {
+	reqID := middleware.GetRequestID(ctx)
+	if scope, err := s.rateLimiter.CheckLogin(clientIP, email); err != nil {
+		logger.LogSecurityEvent(ctx, nil, logger.SecurityEvent{
+			EventType: logger.EventRateLimitExceeded,
+			SourceIP:  clientIP,
+			RequestID: reqID,
+			Endpoint:  "POST /api/v1/auth/login",
+			Outcome:   "BLOCKED",
+			Reason:    "LOGIN_RATE_LIMIT_" + strings.ToUpper(scope),
+		})
 		return AuthResponse{}, SessionTokens{}, err
 	}
 
 	if email == "" || req.Password == "" {
+		if s.rateLimiter.RecordLoginFailure(clientIP, email) {
+			logger.LogSecurityEvent(ctx, nil, logger.SecurityEvent{
+				EventType: logger.EventSuspiciousAuthActivity,
+				SourceIP:  clientIP,
+				RequestID: reqID,
+				Endpoint:  "POST /api/v1/auth/login",
+				Outcome:   "BLOCKED",
+				Reason:    "LOGIN_COOLDOWN_TRIGGERED",
+			})
+		}
+		logger.LogSecurityEvent(ctx, nil, logger.SecurityEvent{
+			EventType: logger.EventLoginFailed,
+			SourceIP:  clientIP,
+			RequestID: reqID,
+			Endpoint:  "POST /api/v1/auth/login",
+			Outcome:   "FAILURE",
+			Reason:    "MISSING_CREDENTIALS",
+		})
 		return AuthResponse{}, SessionTokens{}, apperrors.ValidationError("Email and password are required")
 	}
 
 	user, err := s.queries.GetUserByEmail(ctx, email)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			s.rateLimiter.RecordFailure(rateKey)
+			if s.rateLimiter.RecordLoginFailure(clientIP, email) {
+				logger.LogSecurityEvent(ctx, nil, logger.SecurityEvent{
+					EventType: logger.EventSuspiciousAuthActivity,
+					SourceIP:  clientIP,
+					RequestID: reqID,
+					Endpoint:  "POST /api/v1/auth/login",
+					Outcome:   "BLOCKED",
+					Reason:    "LOGIN_COOLDOWN_TRIGGERED",
+				})
+			}
+			logger.LogSecurityEvent(ctx, nil, logger.SecurityEvent{
+				EventType: logger.EventLoginFailed,
+				SourceIP:  clientIP,
+				RequestID: reqID,
+				Endpoint:  "POST /api/v1/auth/login",
+				Outcome:   "FAILURE",
+				Reason:    "INVALID_CREDENTIALS",
+			})
 			return AuthResponse{}, SessionTokens{}, apperrors.New(401, "UNAUTHORIZED", "Invalid email or password")
 		}
 		return AuthResponse{}, SessionTokens{}, apperrors.InternalError(err)
 	}
 
 	if user.Status != "ACTIVE" {
-		s.rateLimiter.RecordFailure(rateKey)
+		if s.rateLimiter.RecordLoginFailure(clientIP, email) {
+			logger.LogSecurityEvent(ctx, nil, logger.SecurityEvent{
+				EventType:   logger.EventSuspiciousAuthActivity,
+				ActorUserID: user.ID,
+				SourceIP:    clientIP,
+				RequestID:   reqID,
+				Endpoint:    "POST /api/v1/auth/login",
+				Outcome:     "BLOCKED",
+				Reason:      "LOGIN_COOLDOWN_TRIGGERED",
+			})
+		}
+		logger.LogSecurityEvent(ctx, nil, logger.SecurityEvent{
+			EventType:   logger.EventLoginFailed,
+			ActorUserID: user.ID,
+			SourceIP:    clientIP,
+			RequestID:   reqID,
+			Endpoint:    "POST /api/v1/auth/login",
+			Outcome:     "FAILURE",
+			Reason:      "USER_INACTIVE",
+		})
 		return AuthResponse{}, SessionTokens{}, apperrors.New(401, "UNAUTHORIZED", "Invalid email or password")
 	}
 
 	ok, err := security.VerifyPassword(req.Password, user.PasswordHash)
 	if err != nil || !ok {
-		s.rateLimiter.RecordFailure(rateKey)
+		if s.rateLimiter.RecordLoginFailure(clientIP, email) {
+			logger.LogSecurityEvent(ctx, nil, logger.SecurityEvent{
+				EventType:   logger.EventSuspiciousAuthActivity,
+				ActorUserID: user.ID,
+				SourceIP:    clientIP,
+				RequestID:   reqID,
+				Endpoint:    "POST /api/v1/auth/login",
+				Outcome:     "BLOCKED",
+				Reason:      "LOGIN_COOLDOWN_TRIGGERED",
+			})
+		}
+		logger.LogSecurityEvent(ctx, nil, logger.SecurityEvent{
+			EventType:   logger.EventLoginFailed,
+			ActorUserID: user.ID,
+			SourceIP:    clientIP,
+			RequestID:   reqID,
+			Endpoint:    "POST /api/v1/auth/login",
+			Outcome:     "FAILURE",
+			Reason:      "INVALID_CREDENTIALS",
+		})
 		return AuthResponse{}, SessionTokens{}, apperrors.New(401, "UNAUTHORIZED", "Invalid email or password")
 	}
 
-	s.rateLimiter.Reset(rateKey)
+	s.rateLimiter.ResetLogin(clientIP, email)
 
 	rawToken, err := security.GenerateRandomToken(32)
 	if err != nil {
@@ -299,6 +381,16 @@ func (s *service) Login(ctx context.Context, req LoginRequest, clientIP string) 
 	if len(businesses) > 0 {
 		activeBizID = businesses[0].ID
 	}
+
+	logger.LogSecurityEvent(ctx, nil, logger.SecurityEvent{
+		EventType:   logger.EventLoginSuccess,
+		ActorUserID: user.ID,
+		BusinessID:  activeBizID,
+		SourceIP:    clientIP,
+		RequestID:   reqID,
+		Endpoint:    "POST /api/v1/auth/login",
+		Outcome:     "SUCCESS",
+	})
 
 	return AuthResponse{
 			User:             toUserDTO(user),
@@ -444,7 +536,17 @@ func (s *service) UpdateProfile(ctx context.Context, userID string, req UpdatePr
 
 func (s *service) ChangePassword(ctx context.Context, userID, sessionID string, req ChangePasswordRequest, clientIP string) error {
 	rateKey := "chpwd:" + userID
+	reqID := middleware.GetRequestID(ctx)
 	if err := s.rateLimiter.Check(rateKey); err != nil {
+		logger.LogSecurityEvent(ctx, nil, logger.SecurityEvent{
+			EventType:   logger.EventRateLimitExceeded,
+			ActorUserID: userID,
+			SourceIP:    clientIP,
+			RequestID:   reqID,
+			Endpoint:    "POST /api/v1/auth/change-password",
+			Outcome:     "BLOCKED",
+			Reason:      "CHANGE_PASSWORD_RATE_LIMIT",
+		})
 		return err
 	}
 
@@ -470,6 +572,15 @@ func (s *service) ChangePassword(ctx context.Context, userID, sessionID string, 
 	ok, err := security.VerifyPassword(req.OldPassword, user.PasswordHash)
 	if err != nil || !ok {
 		s.rateLimiter.RecordFailure(rateKey)
+		logger.LogSecurityEvent(ctx, nil, logger.SecurityEvent{
+			EventType:   logger.EventLoginFailed,
+			ActorUserID: userID,
+			SourceIP:    clientIP,
+			RequestID:   reqID,
+			Endpoint:    "POST /api/v1/auth/change-password",
+			Outcome:     "FAILURE",
+			Reason:      "INVALID_CURRENT_PASSWORD",
+		})
 		return apperrors.ValidationError("Current password is incorrect", apperrors.FieldError{
 			Field:   "old_password",
 			Message: "Current password is incorrect",
@@ -517,6 +628,14 @@ func (s *service) ChangePassword(ctx context.Context, userID, sessionID string, 
 				IPAddress:  clientIP,
 			})
 		}
+		logger.LogSecurityEvent(ctx, nil, logger.SecurityEvent{
+			EventType:   logger.EventPasswordChange,
+			ActorUserID: userID,
+			SourceIP:    clientIP,
+			RequestID:   reqID,
+			Endpoint:    "POST /api/v1/auth/change-password",
+			Outcome:     "SUCCESS",
+		})
 		return nil
 	})
 }

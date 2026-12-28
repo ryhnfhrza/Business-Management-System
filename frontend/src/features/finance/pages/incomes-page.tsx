@@ -62,7 +62,7 @@ export function IncomesPage() {
     handleSubmit,
     reset,
     formState: { errors, isSubmitting },
-  } = useForm<IncomeFormValues>({
+  } = useForm({
     resolver: zodResolver(incomeSchema),
     defaultValues: {
       category_id: '',

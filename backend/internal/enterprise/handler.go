@@ -411,6 +411,7 @@ func (h *Handler) CreateSchedule(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) UpdateScheduleStatus(w http.ResponseWriter, r *http.Request) {
+	ac, _ := authorization.GetAuthContext(r.Context())
 	tc, _ := authorization.GetTenantContext(r.Context())
 	var req struct {
 		Status string `json:"status"`
@@ -419,7 +420,7 @@ func (h *Handler) UpdateScheduleStatus(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, apperrors.ValidationError("Invalid JSON request"))
 		return
 	}
-	if err := h.svc.UpdateScheduleStatus(r.Context(), tc.BusinessID, chi.URLParam(r, "schedule_id"), req.Status); err != nil {
+	if err := h.svc.UpdateScheduleStatus(r.Context(), tc.BusinessID, chi.URLParam(r, "schedule_id"), ac.UserID, req.Status, extractIP(r)); err != nil {
 		response.Error(w, err)
 		return
 	}
@@ -451,6 +452,8 @@ func (h *Handler) ServeReceipt(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, apperrors.NotFound("File tidak ditemukan"))
 		return
 	}
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Disposition", `attachment; filename="`+filename+`"`)
 	http.ServeFile(w, r, targetPath)
 }
 

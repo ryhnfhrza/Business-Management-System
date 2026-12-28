@@ -9,9 +9,15 @@ import (
 
 	"business-management-saas/backend/pkg/database/db"
 	apperrors "business-management-saas/backend/pkg/errors"
+	"business-management-saas/backend/pkg/logger"
+	"business-management-saas/backend/pkg/middleware"
 	"business-management-saas/backend/pkg/response"
 	"business-management-saas/backend/pkg/security"
 )
+
+func extractClientIP(r *http.Request) string {
+	return middleware.GetClientIP(r)
+}
 
 const (
 	// SessionCookieName is the HttpOnly cookie carrying the raw session token.
@@ -74,6 +80,19 @@ func (m *Middleware) Authenticate(next http.Handler) http.Handler {
 		}
 
 		if sess.RevokedAt.Valid || time.Now().UTC().After(sess.ExpiresAt) {
+			reason := "SESSION_EXPIRED"
+			if sess.RevokedAt.Valid {
+				reason = "SESSION_REVOKED"
+			}
+			logger.LogSecurityEvent(r.Context(), nil, logger.SecurityEvent{
+				EventType:   logger.EventSessionExpired,
+				ActorUserID: sess.UserID,
+				SourceIP:    extractClientIP(r),
+				RequestID:   middleware.GetRequestID(r.Context()),
+				Endpoint:    r.Method + " " + r.URL.Path,
+				Outcome:     "DENIED",
+				Reason:      reason,
+			})
 			response.Error(w, apperrors.New(http.StatusUnauthorized, "UNAUTHORIZED", "Invalid or expired session"))
 			return
 		}
@@ -139,6 +158,16 @@ func (m *Middleware) RequireTenant(next http.Handler) http.Handler {
 		})
 		if err != nil {
 			if errors.Is(err, sql.ErrNoRows) {
+				logger.LogSecurityEvent(r.Context(), nil, logger.SecurityEvent{
+					EventType:   logger.EventCrossTenantAccessAttempt,
+					ActorUserID: ac.UserID,
+					BusinessID:  businessID,
+					SourceIP:    extractClientIP(r),
+					RequestID:   middleware.GetRequestID(r.Context()),
+					Endpoint:    r.Method + " " + r.URL.Path,
+					Outcome:     "DENIED",
+					Reason:      "BUSINESS_ACCESS_DENIED",
+				})
 				response.Error(w, apperrors.New(http.StatusForbidden, "BUSINESS_ACCESS_DENIED", "You do not have active access to this business"))
 				return
 			}
@@ -182,6 +211,27 @@ func (m *Middleware) RequirePermission(permissionCode string) func(http.Handler)
 			}
 
 			if !tc.HasPermission(permissionCode) {
+				ac, _ := GetAuthContext(r.Context())
+				logger.LogSecurityEvent(r.Context(), nil, logger.SecurityEvent{
+					EventType:   logger.EventAccessDenied,
+					ActorUserID: ac.UserID,
+					BusinessID:  tc.BusinessID,
+					SourceIP:    extractClientIP(r),
+					RequestID:   middleware.GetRequestID(r.Context()),
+					Endpoint:    r.Method + " " + r.URL.Path,
+					Outcome:     "DENIED",
+					Reason:      "PERMISSION_DENIED:" + permissionCode,
+				})
+				logger.LogSecurityEvent(r.Context(), nil, logger.SecurityEvent{
+					EventType:   logger.EventInvalidRoleAccess,
+					ActorUserID: ac.UserID,
+					BusinessID:  tc.BusinessID,
+					SourceIP:    extractClientIP(r),
+					RequestID:   middleware.GetRequestID(r.Context()),
+					Endpoint:    r.Method + " " + r.URL.Path,
+					Outcome:     "DENIED",
+					Reason:      "ROLE_" + tc.RoleName + "_MISSING_" + permissionCode,
+				})
 				response.Error(w, apperrors.New(http.StatusForbidden, "FORBIDDEN", "You do not have permission to perform this action"))
 				return
 			}

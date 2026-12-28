@@ -68,7 +68,7 @@ export function ProductFormPage() {
     setValue,
     getValues,
     formState: { errors },
-  } = useForm<ProductFormValues>({
+  } = useForm({
     resolver: zodResolver(productSchema),
     defaultValues: {
       unit: 'pcs',

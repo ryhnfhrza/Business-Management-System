@@ -102,7 +102,7 @@ export function MembersPage() {
     handleSubmit,
     reset,
     formState: { errors },
-  } = useForm<CashierValues>({
+  } = useForm({
     resolver: zodResolver(cashierSchema),
     defaultValues: { role: 'CASHIER', store_id: '' },
   });
