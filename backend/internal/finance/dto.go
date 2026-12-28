@@ -29,6 +29,7 @@ type CreateIncomeRequest struct {
 	Description   string  `json:"description"`
 	IncomeDate    string  `json:"income_date"`
 	PaymentMethod *string `json:"payment_method"`
+	CashAccountID *string `json:"cash_account_id"`
 }
 
 // UpdateIncomeRequest updates a manual income entry.
@@ -38,6 +39,7 @@ type UpdateIncomeRequest struct {
 	Description   string  `json:"description"`
 	IncomeDate    string  `json:"income_date"`
 	PaymentMethod *string `json:"payment_method"`
+	CashAccountID *string `json:"cash_account_id"`
 }
 
 // IncomeDTO represents a manual income record.
@@ -52,6 +54,7 @@ type IncomeDTO struct {
 	Description   string    `json:"description"`
 	IncomeDate    string    `json:"income_date"`
 	PaymentMethod *string   `json:"payment_method"`
+	CashAccountID *string   `json:"cash_account_id"`
 	Status        string    `json:"status"`
 	CreatedBy     string    `json:"created_by"`
 	CreatedByName string    `json:"created_by_name"`
@@ -66,6 +69,7 @@ type CreateExpenseRequest struct {
 	Description   string  `json:"description"`
 	ExpenseDate   string  `json:"expense_date"`
 	PaymentMethod *string `json:"payment_method"`
+	CashAccountID *string `json:"cash_account_id"`
 	AttachmentURL *string `json:"attachment_url"`
 }
 
@@ -76,6 +80,7 @@ type UpdateExpenseRequest struct {
 	Description   string  `json:"description"`
 	ExpenseDate   string  `json:"expense_date"`
 	PaymentMethod *string `json:"payment_method"`
+	CashAccountID *string `json:"cash_account_id"`
 	AttachmentURL *string `json:"attachment_url"`
 }
 
@@ -90,6 +95,7 @@ type ExpenseDTO struct {
 	Description   string    `json:"description"`
 	ExpenseDate   string    `json:"expense_date"`
 	PaymentMethod *string   `json:"payment_method"`
+	CashAccountID *string   `json:"cash_account_id"`
 	AttachmentURL *string   `json:"attachment_url"`
 	Status        string    `json:"status"`
 	CreatedBy     string    `json:"created_by"`

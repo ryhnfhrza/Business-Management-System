@@ -215,6 +215,14 @@ func (s *service) CreateIncome(ctx context.Context, businessID, userID string, r
 			return apperrors.InternalError(err)
 		}
 
+		if err := s.applyCashAccountMutation(
+			ctx, tx, businessID, userID, req.CashAccountID,
+			"incomes", incomeID, "INCOME", "IN", req.Amount,
+			"Pemasukan "+incNumber+": "+strings.TrimSpace(req.Description), now,
+		); err != nil {
+			return err
+		}
+
 		return s.auditSvc.Record(ctx, tx, audit.Entry{
 			BusinessID: businessID,
 			UserID:     userID,
@@ -229,7 +237,14 @@ func (s *service) CreateIncome(ctx context.Context, businessID, userID string, r
 		return IncomeDTO{}, err
 	}
 
-	return s.GetIncome(ctx, businessID, incomeID)
+	dto, err := s.GetIncome(ctx, businessID, incomeID)
+	if err != nil {
+		return IncomeDTO{}, err
+	}
+	if acctID := trimPtr(req.CashAccountID); acctID != "" {
+		dto.CashAccountID = &acctID
+	}
+	return dto, nil
 }
 
 func (s *service) GetIncome(ctx context.Context, businessID, id string) (IncomeDTO, error) {
@@ -292,18 +307,31 @@ func (s *service) UpdateIncome(ctx context.Context, businessID, userID, id strin
 		return IncomeDTO{}, apperrors.ValidationError("Valid income_date (YYYY-MM-DD) is required")
 	}
 
-	existing, err := s.repo.GetIncomeByID(ctx, id, businessID)
-	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return IncomeDTO{}, apperrors.NotFound("Income not found")
-		}
-		return IncomeDTO{}, apperrors.InternalError(err)
-	}
-	if existing.Status == "VOIDED" {
-		return IncomeDTO{}, apperrors.New(422, "INCOME_ALREADY_VOIDED", "Voided income cannot be modified")
-	}
-
 	err = database.WithTx(ctx, s.sqlDB, func(tx *sql.Tx) error {
+		var curStatus string
+		var curAmount int64
+		var curDesc sql.NullString
+		var curCashAcct sql.NullString
+		if err := tx.QueryRowContext(
+			ctx,
+			`SELECT status, amount, description, cash_account_id FROM incomes WHERE id = ? AND business_id = ? FOR UPDATE`,
+			id, businessID,
+		).Scan(&curStatus, &curAmount, &curDesc, &curCashAcct); err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				return apperrors.NotFound("Income not found")
+			}
+			return apperrors.InternalError(err)
+		}
+		if curStatus == "VOIDED" {
+			return apperrors.New(422, "INCOME_ALREADY_VOIDED", "Voided income cannot be modified")
+		}
+		if req.CashAccountID != nil && trimPtr(req.CashAccountID) != curCashAcct.String {
+			return apperrors.ValidationError("Akun kas tidak dapat diubah atau ditambahkan pada transaksi yang sudah dibuat; silakan void transaksi ini dan buat transaksi baru")
+		}
+		if curCashAcct.Valid && curCashAcct.String != "" && req.Amount != curAmount {
+			return apperrors.ValidationError("Nominal transaksi yang terhubung ke akun kas tidak dapat diubah; silakan void transaksi ini dan buat transaksi baru")
+		}
+
 		if req.CategoryID != nil && strings.TrimSpace(*req.CategoryID) != "" {
 			if _, err := s.repo.GetIncomeCategoryByID(ctx, tx, strings.TrimSpace(*req.CategoryID), businessID); err != nil {
 				return apperrors.ValidationError("Income category not found in this business")
@@ -329,7 +357,7 @@ func (s *service) UpdateIncome(ctx context.Context, businessID, userID, id strin
 			Action:     "INCOME_UPDATED",
 			EntityType: "income",
 			EntityID:   id,
-			OldValue:   map[string]any{"amount": existing.Amount, "description": existing.Description.String},
+			OldValue:   map[string]any{"amount": curAmount, "description": curDesc.String},
 			NewValue:   map[string]any{"amount": req.Amount, "description": req.Description},
 			IPAddress:  clientIP,
 		})
@@ -342,34 +370,57 @@ func (s *service) UpdateIncome(ctx context.Context, businessID, userID, id strin
 }
 
 func (s *service) VoidIncome(ctx context.Context, businessID, userID, id, clientIP string) (IncomeDTO, error) {
-	existing, err := s.repo.GetIncomeByID(ctx, id, businessID)
-	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return IncomeDTO{}, apperrors.NotFound("Income not found")
+	now := time.Now().UTC()
+	err := database.WithTx(ctx, s.sqlDB, func(tx *sql.Tx) error {
+		var curStatus string
+		var curAmount int64
+		var incNumber string
+		var curCashAcct sql.NullString
+		if err := tx.QueryRowContext(
+			ctx,
+			`SELECT status, amount, income_number, cash_account_id FROM incomes WHERE id = ? AND business_id = ? FOR UPDATE`,
+			id, businessID,
+		).Scan(&curStatus, &curAmount, &incNumber, &curCashAcct); err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				return apperrors.NotFound("Income not found")
+			}
+			return apperrors.InternalError(err)
 		}
-		return IncomeDTO{}, apperrors.InternalError(err)
-	}
-	if existing.Status == "VOIDED" {
-		return IncomeDTO{}, apperrors.New(422, "INCOME_ALREADY_VOIDED", "Income is already voided")
-	}
+		if curStatus == "VOIDED" {
+			return apperrors.New(422, "INCOME_ALREADY_VOIDED", "Income is already voided")
+		}
 
-	err = database.WithTx(ctx, s.sqlDB, func(tx *sql.Tx) error {
+		if curCashAcct.Valid && curCashAcct.String != "" {
+			if err := s.mutateCashAccount(
+				ctx, tx, businessID, userID, curCashAcct.String,
+				"", id, "INCOME_VOID", "OUT", curAmount,
+				"Reversal void pemasukan "+incNumber, now, false,
+			); err != nil {
+				return err
+			}
+		}
+
 		if err := s.repo.VoidIncome(ctx, tx, db.VoidIncomeParams{
-			UpdatedAt:  time.Now().UTC(),
+			UpdatedAt:  now,
 			ID:         id,
 			BusinessID: businessID,
 		}, id, businessID); err != nil {
 			return apperrors.InternalError(err)
 		}
 
+		newVal := map[string]any{"status": "VOIDED"}
+		if curCashAcct.Valid && curCashAcct.String != "" {
+			newVal["cash_account_id"] = curCashAcct.String
+			newVal["reversed_amount"] = curAmount
+		}
 		return s.auditSvc.Record(ctx, tx, audit.Entry{
 			BusinessID: businessID,
 			UserID:     userID,
 			Action:     "INCOME_VOIDED",
 			EntityType: "income",
 			EntityID:   id,
-			OldValue:   map[string]any{"status": "ACTIVE", "amount": existing.Amount},
-			NewValue:   map[string]any{"status": "VOIDED"},
+			OldValue:   map[string]any{"status": "ACTIVE", "amount": curAmount},
+			NewValue:   newVal,
 			IPAddress:  clientIP,
 		})
 	})
@@ -429,6 +480,14 @@ func (s *service) CreateExpense(ctx context.Context, businessID, userID string, 
 			return apperrors.InternalError(err)
 		}
 
+		if err := s.applyCashAccountMutation(
+			ctx, tx, businessID, userID, req.CashAccountID,
+			"expenses", expenseID, "EXPENSE", "OUT", req.Amount,
+			"Pengeluaran "+expNumber+": "+strings.TrimSpace(req.Description), now,
+		); err != nil {
+			return err
+		}
+
 		return s.auditSvc.Record(ctx, tx, audit.Entry{
 			BusinessID: businessID,
 			UserID:     userID,
@@ -443,7 +502,105 @@ func (s *service) CreateExpense(ctx context.Context, businessID, userID string, 
 		return ExpenseDTO{}, err
 	}
 
-	return s.GetExpense(ctx, businessID, expenseID)
+	dto, err := s.GetExpense(ctx, businessID, expenseID)
+	if err != nil {
+		return ExpenseDTO{}, err
+	}
+	if acctID := trimPtr(req.CashAccountID); acctID != "" {
+		dto.CashAccountID = &acctID
+	}
+	return dto, nil
+}
+
+// applyCashAccountMutation validates ownership/active-status/balance, updates cash_accounts,
+// links cash_account_id on the finance row, and inserts an account_mutations record atomically.
+func (s *service) applyCashAccountMutation(
+	ctx context.Context,
+	tx *sql.Tx,
+	businessID, userID string,
+	cashAccountID *string,
+	tableName, recordID, referenceType, mutationType string,
+	amount int64,
+	notes string,
+	now time.Time,
+) error {
+	acctID := trimPtr(cashAccountID)
+	if acctID == "" {
+		return nil
+	}
+	return s.mutateCashAccount(ctx, tx, businessID, userID, acctID, tableName, recordID, referenceType, mutationType, amount, notes, now, true)
+}
+
+func (s *service) mutateCashAccount(
+	ctx context.Context,
+	tx *sql.Tx,
+	businessID, userID, acctID string,
+	tableName, recordID, referenceType, mutationType string,
+	amount int64,
+	notes string,
+	now time.Time,
+	requireActive bool,
+) error {
+	var curBal int64
+	var isActive bool
+	err := tx.QueryRowContext(
+		ctx,
+		`SELECT current_balance, is_active FROM cash_accounts WHERE id = ? AND business_id = ? FOR UPDATE`,
+		acctID, businessID,
+	).Scan(&curBal, &isActive)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return apperrors.NotFound("Cash account not found")
+		}
+		return apperrors.InternalError(err)
+	}
+	if requireActive && !isActive {
+		return apperrors.ValidationError("Selected cash account is inactive")
+	}
+
+	balAfter := curBal + amount
+	if mutationType == "OUT" {
+		if curBal < amount {
+			return apperrors.New(422, "INSUFFICIENT_BALANCE", "Cash account balance is insufficient")
+		}
+		balAfter = curBal - amount
+	}
+
+	if _, err := tx.ExecContext(
+		ctx,
+		`UPDATE cash_accounts SET current_balance = ?, updated_at = ? WHERE id = ? AND business_id = ?`,
+		balAfter, now, acctID, businessID,
+	); err != nil {
+		return apperrors.InternalError(err)
+	}
+
+	if tableName != "" {
+		if _, err := tx.ExecContext(
+			ctx,
+			`UPDATE `+tableName+` SET cash_account_id = ? WHERE id = ? AND business_id = ?`,
+			acctID, recordID, businessID,
+		); err != nil {
+			return apperrors.InternalError(err)
+		}
+	}
+
+	if _, err := tx.ExecContext(
+		ctx,
+		`INSERT INTO account_mutations (id, business_id, account_id, mutation_type, amount, balance_before, balance_after, reference_type, reference_id, notes, created_by, created_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		uuid.NewString(), businessID, acctID, mutationType, amount, curBal, balAfter, referenceType, recordID, notes, userID, now,
+	); err != nil {
+		return apperrors.InternalError(err)
+	}
+
+	return nil
+}
+
+func trimPtr(p *string) string {
+	if p == nil {
+		return ""
+	}
+	return strings.TrimSpace(*p)
 }
 
 func (s *service) GetExpense(ctx context.Context, businessID, id string) (ExpenseDTO, error) {
@@ -509,18 +666,31 @@ func (s *service) UpdateExpense(ctx context.Context, businessID, userID, id stri
 		return ExpenseDTO{}, apperrors.ValidationError("Valid expense_date (YYYY-MM-DD) is required")
 	}
 
-	existing, err := s.repo.GetExpenseByID(ctx, id, businessID)
-	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return ExpenseDTO{}, apperrors.NotFound("Expense not found")
-		}
-		return ExpenseDTO{}, apperrors.InternalError(err)
-	}
-	if existing.Status == "VOIDED" {
-		return ExpenseDTO{}, apperrors.New(422, "EXPENSE_ALREADY_VOIDED", "Voided expense cannot be modified")
-	}
-
 	err = database.WithTx(ctx, s.sqlDB, func(tx *sql.Tx) error {
+		var curStatus string
+		var curAmount int64
+		var curDesc sql.NullString
+		var curCashAcct sql.NullString
+		if err := tx.QueryRowContext(
+			ctx,
+			`SELECT status, amount, description, cash_account_id FROM expenses WHERE id = ? AND business_id = ? FOR UPDATE`,
+			id, businessID,
+		).Scan(&curStatus, &curAmount, &curDesc, &curCashAcct); err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				return apperrors.NotFound("Expense not found")
+			}
+			return apperrors.InternalError(err)
+		}
+		if curStatus == "VOIDED" {
+			return apperrors.New(422, "EXPENSE_ALREADY_VOIDED", "Voided expense cannot be modified")
+		}
+		if req.CashAccountID != nil && trimPtr(req.CashAccountID) != curCashAcct.String {
+			return apperrors.ValidationError("Akun kas tidak dapat diubah atau ditambahkan pada transaksi yang sudah dibuat; silakan void transaksi ini dan buat transaksi baru")
+		}
+		if curCashAcct.Valid && curCashAcct.String != "" && req.Amount != curAmount {
+			return apperrors.ValidationError("Nominal transaksi yang terhubung ke akun kas tidak dapat diubah; silakan void transaksi ini dan buat transaksi baru")
+		}
+
 		if _, err := s.repo.GetExpenseCategoryByID(ctx, tx, strings.TrimSpace(req.CategoryID), businessID); err != nil {
 			return apperrors.ValidationError("Expense category not found in this business")
 		}
@@ -545,7 +715,7 @@ func (s *service) UpdateExpense(ctx context.Context, businessID, userID, id stri
 			Action:     "EXPENSE_UPDATED",
 			EntityType: "expense",
 			EntityID:   id,
-			OldValue:   map[string]any{"amount": existing.Amount, "description": existing.Description.String},
+			OldValue:   map[string]any{"amount": curAmount, "description": curDesc.String},
 			NewValue:   map[string]any{"amount": req.Amount, "description": req.Description},
 			IPAddress:  clientIP,
 		})
@@ -558,34 +728,57 @@ func (s *service) UpdateExpense(ctx context.Context, businessID, userID, id stri
 }
 
 func (s *service) VoidExpense(ctx context.Context, businessID, userID, id, clientIP string) (ExpenseDTO, error) {
-	existing, err := s.repo.GetExpenseByID(ctx, id, businessID)
-	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return ExpenseDTO{}, apperrors.NotFound("Expense not found")
+	now := time.Now().UTC()
+	err := database.WithTx(ctx, s.sqlDB, func(tx *sql.Tx) error {
+		var curStatus string
+		var curAmount int64
+		var expNumber string
+		var curCashAcct sql.NullString
+		if err := tx.QueryRowContext(
+			ctx,
+			`SELECT status, amount, expense_number, cash_account_id FROM expenses WHERE id = ? AND business_id = ? FOR UPDATE`,
+			id, businessID,
+		).Scan(&curStatus, &curAmount, &expNumber, &curCashAcct); err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				return apperrors.NotFound("Expense not found")
+			}
+			return apperrors.InternalError(err)
 		}
-		return ExpenseDTO{}, apperrors.InternalError(err)
-	}
-	if existing.Status == "VOIDED" {
-		return ExpenseDTO{}, apperrors.New(422, "EXPENSE_ALREADY_VOIDED", "Expense is already voided")
-	}
+		if curStatus == "VOIDED" {
+			return apperrors.New(422, "EXPENSE_ALREADY_VOIDED", "Expense is already voided")
+		}
 
-	err = database.WithTx(ctx, s.sqlDB, func(tx *sql.Tx) error {
+		if curCashAcct.Valid && curCashAcct.String != "" {
+			if err := s.mutateCashAccount(
+				ctx, tx, businessID, userID, curCashAcct.String,
+				"", id, "EXPENSE_VOID", "IN", curAmount,
+				"Reversal void pengeluaran "+expNumber, now, false,
+			); err != nil {
+				return err
+			}
+		}
+
 		if err := s.repo.VoidExpense(ctx, tx, db.VoidExpenseParams{
-			UpdatedAt:  time.Now().UTC(),
+			UpdatedAt:  now,
 			ID:         id,
 			BusinessID: businessID,
 		}, id, businessID); err != nil {
 			return apperrors.InternalError(err)
 		}
 
+		newVal := map[string]any{"status": "VOIDED"}
+		if curCashAcct.Valid && curCashAcct.String != "" {
+			newVal["cash_account_id"] = curCashAcct.String
+			newVal["reversed_amount"] = curAmount
+		}
 		return s.auditSvc.Record(ctx, tx, audit.Entry{
 			BusinessID: businessID,
 			UserID:     userID,
 			Action:     "EXPENSE_VOIDED",
 			EntityType: "expense",
 			EntityID:   id,
-			OldValue:   map[string]any{"status": "ACTIVE", "amount": existing.Amount},
-			NewValue:   map[string]any{"status": "VOIDED"},
+			OldValue:   map[string]any{"status": "ACTIVE", "amount": curAmount},
+			NewValue:   newVal,
 			IPAddress:  clientIP,
 		})
 	})
@@ -708,6 +901,7 @@ func toIncomeDTOFromGet(r db.GetIncomeByIDRow) IncomeDTO {
 		Description:   r.Description.String,
 		IncomeDate:    r.IncomeDate.Format("2006-01-02"),
 		PaymentMethod: ptrFromNull(r.PaymentMethod),
+		CashAccountID: ptrFromNull(r.CashAccountID),
 		Status:        r.Status,
 		CreatedBy:     r.CreatedBy,
 		CreatedByName: r.CreatedByName,
@@ -728,6 +922,7 @@ func toIncomeDTOFromList(r db.ListIncomesRow) IncomeDTO {
 		Description:   r.Description.String,
 		IncomeDate:    r.IncomeDate.Format("2006-01-02"),
 		PaymentMethod: ptrFromNull(r.PaymentMethod),
+		CashAccountID: ptrFromNull(r.CashAccountID),
 		Status:        r.Status,
 		CreatedBy:     r.CreatedBy,
 		CreatedByName: r.CreatedByName,
@@ -747,6 +942,7 @@ func toExpenseDTOFromGet(r db.GetExpenseByIDRow) ExpenseDTO {
 		Description:   r.Description.String,
 		ExpenseDate:   r.ExpenseDate.Format("2006-01-02"),
 		PaymentMethod: ptrFromNull(r.PaymentMethod),
+		CashAccountID: ptrFromNull(r.CashAccountID),
 		AttachmentURL: ptrFromNull(r.AttachmentUrl),
 		Status:        r.Status,
 		CreatedBy:     r.CreatedBy,
@@ -767,6 +963,7 @@ func toExpenseDTOFromList(r db.ListExpensesRow) ExpenseDTO {
 		Description:   r.Description.String,
 		ExpenseDate:   r.ExpenseDate.Format("2006-01-02"),
 		PaymentMethod: ptrFromNull(r.PaymentMethod),
+		CashAccountID: ptrFromNull(r.CashAccountID),
 		AttachmentURL: ptrFromNull(r.AttachmentUrl),
 		Status:        r.Status,
 		CreatedBy:     r.CreatedBy,
