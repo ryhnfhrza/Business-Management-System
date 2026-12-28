@@ -69,6 +69,7 @@ backend/tests/uploads/
 PROJECT_GUIDELINES.md
 DESIGN.md
 docs/IMPLEMENTATION_ROADMAP.md
+docs/SECURITY_AUDIT_REPORT.md
 
 # Dummy Seed Scripts
 backend/cmd/seed/

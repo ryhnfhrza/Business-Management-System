@@ -66,7 +66,7 @@ export function ExpensesPage() {
     reset,
     setValue,
     formState: { errors, isSubmitting },
-  } = useForm<ExpenseFormValues>({
+  } = useForm({
     resolver: zodResolver(expenseSchema),
     defaultValues: {
       category_id: '',

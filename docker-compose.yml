@@ -44,6 +44,7 @@ services:
       SESSION_TTL_HOURS: ${SESSION_TTL_HOURS:-24}
       CSRF_SECRET: ${CSRF_SECRET:-dev_csrf_secret}
       FRONTEND_URL: ${FRONTEND_URL:-http://localhost:5173}
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
     ports:
       - "${APP_PORT:-8080}:8080"
 
@@ -51,6 +52,7 @@ services:
     build:
       context: ./frontend
       dockerfile: Dockerfile
+      target: dev
     container_name: kasir_frontend
     restart: unless-stopped
     depends_on:

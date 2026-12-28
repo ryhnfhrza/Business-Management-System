@@ -41,7 +41,6 @@ const createBizSchema = z.object({
 });
 
 type UpdateBizValues = z.infer<typeof updateBizSchema>;
-type CreateBizValues = z.infer<typeof createBizSchema>;
 
 export function BusinessSettingsPage() {
   const { tr } = useT();
@@ -78,11 +77,11 @@ export function BusinessSettingsPage() {
     },
   });
 
-  const updateForm = useForm<UpdateBizValues>({
+  const updateForm = useForm({
     resolver: zodResolver(updateBizSchema),
   });
 
-  const createForm = useForm<CreateBizValues>({
+  const createForm = useForm({
     resolver: zodResolver(createBizSchema),
     defaultValues: { category: 'Retail' },
   });

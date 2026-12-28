@@ -14,6 +14,7 @@ import (
 	"github.com/google/uuid"
 
 	"business-management-saas/backend/internal/audit"
+	"business-management-saas/backend/internal/authorization"
 	"business-management-saas/backend/pkg/database"
 	apperrors "business-management-saas/backend/pkg/errors"
 )
@@ -229,22 +230,54 @@ func (s *Service) CreateSchedule(ctx context.Context, businessID, storeID, actor
 	}, nil
 }
 
-func (s *Service) UpdateScheduleStatus(ctx context.Context, businessID, scheduleID, status string) error {
+func (s *Service) UpdateScheduleStatus(ctx context.Context, businessID, scheduleID, actorUserID, status, ip string) error {
 	st := strings.ToUpper(strings.TrimSpace(status))
 	switch st {
 	case "SCHEDULED", "COMPLETED", "ABSENT":
 	default:
 		return apperrors.ValidationError("Status jadwal harus SCHEDULED, COMPLETED, atau ABSENT")
 	}
-	res, err := s.db.ExecContext(ctx, `UPDATE cashier_schedules SET status = ?, updated_at = ? WHERE id = ? AND business_id = ?`, st, time.Now().UTC(), scheduleID, businessID)
-	if err != nil {
-		return apperrors.InternalError(err)
-	}
-	aff, _ := res.RowsAffected()
-	if aff == 0 {
-		return apperrors.NotFound("Jadwal tidak ditemukan")
-	}
-	return nil
+
+	return database.WithTx(ctx, s.db, func(tx *sql.Tx) error {
+		var storeID, currentStatus string
+		err := tx.QueryRowContext(ctx, `
+			SELECT store_id, status
+			FROM cashier_schedules
+			WHERE id = ? AND business_id = ?
+			FOR UPDATE
+		`, scheduleID, businessID).Scan(&storeID, &currentStatus)
+		if err == sql.ErrNoRows {
+			return apperrors.NotFound("Jadwal tidak ditemukan")
+		}
+		if err != nil {
+			return apperrors.InternalError(err)
+		}
+
+		if tc, ok := authorization.GetTenantContext(ctx); ok {
+			if _, err := authorization.ResolveStore(ctx, tx, businessID, actorUserID, tc.RoleName, storeID, false); err != nil {
+				return err
+			}
+		}
+
+		if currentStatus != "SCHEDULED" || st == currentStatus {
+			return apperrors.New(422, "INVALID_STATUS_TRANSITION", "Status jadwal hanya dapat diubah dari SCHEDULED ke COMPLETED atau ABSENT")
+		}
+
+		if _, err := tx.ExecContext(ctx, `UPDATE cashier_schedules SET status = ?, updated_at = ? WHERE id = ? AND business_id = ?`, st, time.Now().UTC(), scheduleID, businessID); err != nil {
+			return apperrors.InternalError(err)
+		}
+
+		return s.auditSvc.Record(ctx, tx, audit.Entry{
+			BusinessID: businessID,
+			UserID:     actorUserID,
+			Action:     "SCHEDULE_STATUS_UPDATED",
+			EntityType: "cashier_schedule",
+			EntityID:   scheduleID,
+			OldValue:   map[string]any{"status": currentStatus},
+			NewValue:   map[string]any{"status": st, "store_id": storeID},
+			IPAddress:  ip,
+		})
+	})
 }
 
 // --- Receipt File Upload Helper ---

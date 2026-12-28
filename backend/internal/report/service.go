@@ -48,14 +48,17 @@ func NewService(sqlDB *sql.DB) Service {
 
 func (s *service) resolveStoreFilter(ctx context.Context, businessID, requestedStoreID string) (sql.NullString, error) {
 	req := strings.TrimSpace(requestedStoreID)
-	if req == "" || strings.EqualFold(req, "ALL") {
-		return sql.NullString{}, nil
+	if strings.EqualFold(req, "ALL") {
+		req = ""
 	}
 	if s.sqlDB != nil {
 		if tc, ok := authorization.GetTenantContext(ctx); ok {
 			ac, _ := authorization.GetAuthContext(ctx)
 			return authorization.ResolveOptionalStoreFilter(ctx, s.sqlDB, businessID, ac.UserID, tc.RoleName, req)
 		}
+	}
+	if req == "" {
+		return sql.NullString{}, nil
 	}
 	return sql.NullString{String: req, Valid: true}, nil
 }

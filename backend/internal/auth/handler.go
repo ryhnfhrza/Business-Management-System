@@ -2,12 +2,12 @@ package auth
 
 import (
 	"encoding/json"
-	"net"
 	"net/http"
 	"time"
 
 	"business-management-saas/backend/internal/authorization"
 	apperrors "business-management-saas/backend/pkg/errors"
+	"business-management-saas/backend/pkg/logger"
 	"business-management-saas/backend/pkg/middleware"
 	"business-management-saas/backend/pkg/response"
 )
@@ -70,6 +70,14 @@ func (h *Handler) Logout(w http.ResponseWriter, r *http.Request) {
 			response.Error(w, err)
 			return
 		}
+		logger.LogSecurityEvent(r.Context(), nil, logger.SecurityEvent{
+			EventType:   logger.EventLogout,
+			ActorUserID: ac.UserID,
+			SourceIP:    extractIP(r),
+			RequestID:   middleware.GetRequestID(r.Context()),
+			Endpoint:    "POST /api/v1/auth/logout",
+			Outcome:     "SUCCESS",
+		})
 	}
 
 	h.clearAuthCookies(w)
@@ -186,9 +194,5 @@ func (h *Handler) clearAuthCookies(w http.ResponseWriter) {
 }
 
 func extractIP(r *http.Request) string {
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err == nil {
-		return host
-	}
-	return r.RemoteAddr
+	return middleware.GetClientIP(r)
 }
