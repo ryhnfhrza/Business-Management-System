@@ -3,7 +3,6 @@
 package tests
 
 import (
-	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -13,20 +12,14 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"business-management-saas/backend/configs"
 	"business-management-saas/backend/internal/health"
-	"business-management-saas/backend/pkg/database"
 	"business-management-saas/backend/pkg/response"
+	"business-management-saas/backend/tests/testutil"
 )
 
 func TestHealthEndpoint_Integration(t *testing.T) {
-	cfg, err := configs.Load()
-	require.NoError(t, err)
-
-	ctx := context.Background()
-	db, err := database.NewMySQL(ctx, cfg.MySQLDSN())
-	require.NoError(t, err)
-	defer func() { _ = db.Close() }()
+	db, cfg, cleanup := testutil.OpenTestDB(t)
+	defer cleanup()
 
 	repo := health.NewRepository(db)
 	svc := health.NewService(repo, cfg.AppName, cfg.AppEnv)
