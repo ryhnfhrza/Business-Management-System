@@ -216,7 +216,8 @@ func TestEnterprise_Accounts_Budgets_Shifts_Promos_Loyalty_Batches_Uploads(t *te
 	mw := multipart.NewWriter(&bodyBuf)
 	part, err := mw.CreateFormFile("file", "nota.png")
 	require.NoError(t, err)
-	_, _ = part.Write([]byte("fake-png-content"))
+	// Minimal valid PNG header + IHDR bytes so magic-byte MIME detection recognizes image/png
+	_, _ = part.Write([]byte("\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x02\x00\x00\x00\x90wS\xde"))
 	_ = mw.Close()
 
 	upReq := httptest.NewRequest(http.MethodPost, "/api/v1/uploads/receipts", &bodyBuf)

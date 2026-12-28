@@ -229,7 +229,7 @@ const getExpenseByID = `-- name: GetExpenseByID :one
 SELECT
     e.id, e.business_id, e.store_id, e.category_id, ec.name AS category_name,
     e.expense_number, e.amount, e.description, e.expense_date,
-    e.payment_method, e.attachment_url, e.status, e.created_by, u.name AS created_by_name, e.created_at, e.updated_at
+    e.payment_method, e.cash_account_id, e.attachment_url, e.status, e.created_by, u.name AS created_by_name, e.created_at, e.updated_at
 FROM expenses e
 INNER JOIN expense_categories ec ON ec.id = e.category_id AND ec.business_id = e.business_id
 INNER JOIN users u ON u.id = e.created_by
@@ -253,6 +253,7 @@ type GetExpenseByIDRow struct {
 	Description   sql.NullString `json:"description"`
 	ExpenseDate   time.Time      `json:"expense_date"`
 	PaymentMethod sql.NullString `json:"payment_method"`
+	CashAccountID sql.NullString `json:"cash_account_id"`
 	AttachmentUrl sql.NullString `json:"attachment_url"`
 	Status        string         `json:"status"`
 	CreatedBy     string         `json:"created_by"`
@@ -275,6 +276,7 @@ func (q *Queries) GetExpenseByID(ctx context.Context, arg GetExpenseByIDParams) 
 		&i.Description,
 		&i.ExpenseDate,
 		&i.PaymentMethod,
+		&i.CashAccountID,
 		&i.AttachmentUrl,
 		&i.Status,
 		&i.CreatedBy,
@@ -314,7 +316,7 @@ const getIncomeByID = `-- name: GetIncomeByID :one
 SELECT
     i.id, i.business_id, i.store_id, i.category_id, ic.name AS category_name,
     i.income_number, i.source_type, i.amount, i.description, i.income_date,
-    i.payment_method, i.status, i.created_by, u.name AS created_by_name, i.created_at, i.updated_at
+    i.payment_method, i.cash_account_id, i.status, i.created_by, u.name AS created_by_name, i.created_at, i.updated_at
 FROM incomes i
 LEFT JOIN income_categories ic ON ic.id = i.category_id AND ic.business_id = i.business_id
 INNER JOIN users u ON u.id = i.created_by
@@ -339,6 +341,7 @@ type GetIncomeByIDRow struct {
 	Description   sql.NullString `json:"description"`
 	IncomeDate    time.Time      `json:"income_date"`
 	PaymentMethod sql.NullString `json:"payment_method"`
+	CashAccountID sql.NullString `json:"cash_account_id"`
 	Status        string         `json:"status"`
 	CreatedBy     string         `json:"created_by"`
 	CreatedByName string         `json:"created_by_name"`
@@ -361,6 +364,7 @@ func (q *Queries) GetIncomeByID(ctx context.Context, arg GetIncomeByIDParams) (G
 		&i.Description,
 		&i.IncomeDate,
 		&i.PaymentMethod,
+		&i.CashAccountID,
 		&i.Status,
 		&i.CreatedBy,
 		&i.CreatedByName,
@@ -435,7 +439,7 @@ const listExpenses = `-- name: ListExpenses :many
 SELECT
     e.id, e.business_id, e.store_id, e.category_id, ec.name AS category_name,
     e.expense_number, e.amount, e.description, e.expense_date,
-    e.payment_method, e.attachment_url, e.status, e.created_by, u.name AS created_by_name, e.created_at, e.updated_at
+    e.payment_method, e.cash_account_id, e.attachment_url, e.status, e.created_by, u.name AS created_by_name, e.created_at, e.updated_at
 FROM expenses e
 INNER JOIN expense_categories ec ON ec.id = e.category_id AND ec.business_id = e.business_id
 INNER JOIN users u ON u.id = e.created_by
@@ -475,6 +479,7 @@ type ListExpensesRow struct {
 	Description   sql.NullString `json:"description"`
 	ExpenseDate   time.Time      `json:"expense_date"`
 	PaymentMethod sql.NullString `json:"payment_method"`
+	CashAccountID sql.NullString `json:"cash_account_id"`
 	AttachmentUrl sql.NullString `json:"attachment_url"`
 	Status        string         `json:"status"`
 	CreatedBy     string         `json:"created_by"`
@@ -518,6 +523,7 @@ func (q *Queries) ListExpenses(ctx context.Context, arg ListExpensesParams) ([]L
 			&i.Description,
 			&i.ExpenseDate,
 			&i.PaymentMethod,
+			&i.CashAccountID,
 			&i.AttachmentUrl,
 			&i.Status,
 			&i.CreatedBy,
@@ -578,7 +584,7 @@ const listIncomes = `-- name: ListIncomes :many
 SELECT
     i.id, i.business_id, i.store_id, i.category_id, ic.name AS category_name,
     i.income_number, i.source_type, i.amount, i.description, i.income_date,
-    i.payment_method, i.status, i.created_by, u.name AS created_by_name, i.created_at, i.updated_at
+    i.payment_method, i.cash_account_id, i.status, i.created_by, u.name AS created_by_name, i.created_at, i.updated_at
 FROM incomes i
 LEFT JOIN income_categories ic ON ic.id = i.category_id AND ic.business_id = i.business_id
 INNER JOIN users u ON u.id = i.created_by
@@ -619,6 +625,7 @@ type ListIncomesRow struct {
 	Description   sql.NullString `json:"description"`
 	IncomeDate    time.Time      `json:"income_date"`
 	PaymentMethod sql.NullString `json:"payment_method"`
+	CashAccountID sql.NullString `json:"cash_account_id"`
 	Status        string         `json:"status"`
 	CreatedBy     string         `json:"created_by"`
 	CreatedByName string         `json:"created_by_name"`
@@ -662,6 +669,7 @@ func (q *Queries) ListIncomes(ctx context.Context, arg ListIncomesParams) ([]Lis
 			&i.Description,
 			&i.IncomeDate,
 			&i.PaymentMethod,
+			&i.CashAccountID,
 			&i.Status,
 			&i.CreatedBy,
 			&i.CreatedByName,

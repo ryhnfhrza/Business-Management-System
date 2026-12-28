@@ -58,7 +58,7 @@ INSERT INTO incomes (
 SELECT
     i.id, i.business_id, i.store_id, i.category_id, ic.name AS category_name,
     i.income_number, i.source_type, i.amount, i.description, i.income_date,
-    i.payment_method, i.status, i.created_by, u.name AS created_by_name, i.created_at, i.updated_at
+    i.payment_method, i.cash_account_id, i.status, i.created_by, u.name AS created_by_name, i.created_at, i.updated_at
 FROM incomes i
 LEFT JOIN income_categories ic ON ic.id = i.category_id AND ic.business_id = i.business_id
 INNER JOIN users u ON u.id = i.created_by
@@ -69,7 +69,7 @@ LIMIT 1;
 SELECT
     i.id, i.business_id, i.store_id, i.category_id, ic.name AS category_name,
     i.income_number, i.source_type, i.amount, i.description, i.income_date,
-    i.payment_method, i.status, i.created_by, u.name AS created_by_name, i.created_at, i.updated_at
+    i.payment_method, i.cash_account_id, i.status, i.created_by, u.name AS created_by_name, i.created_at, i.updated_at
 FROM incomes i
 LEFT JOIN income_categories ic ON ic.id = i.category_id AND ic.business_id = i.business_id
 INNER JOIN users u ON u.id = i.created_by
@@ -120,7 +120,7 @@ INSERT INTO expenses (
 SELECT
     e.id, e.business_id, e.store_id, e.category_id, ec.name AS category_name,
     e.expense_number, e.amount, e.description, e.expense_date,
-    e.payment_method, e.attachment_url, e.status, e.created_by, u.name AS created_by_name, e.created_at, e.updated_at
+    e.payment_method, e.cash_account_id, e.attachment_url, e.status, e.created_by, u.name AS created_by_name, e.created_at, e.updated_at
 FROM expenses e
 INNER JOIN expense_categories ec ON ec.id = e.category_id AND ec.business_id = e.business_id
 INNER JOIN users u ON u.id = e.created_by
@@ -131,7 +131,7 @@ LIMIT 1;
 SELECT
     e.id, e.business_id, e.store_id, e.category_id, ec.name AS category_name,
     e.expense_number, e.amount, e.description, e.expense_date,
-    e.payment_method, e.attachment_url, e.status, e.created_by, u.name AS created_by_name, e.created_at, e.updated_at
+    e.payment_method, e.cash_account_id, e.attachment_url, e.status, e.created_by, u.name AS created_by_name, e.created_at, e.updated_at
 FROM expenses e
 INNER JOIN expense_categories ec ON ec.id = e.category_id AND ec.business_id = e.business_id
 INNER JOIN users u ON u.id = e.created_by

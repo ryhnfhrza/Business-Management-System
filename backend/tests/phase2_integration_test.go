@@ -4,7 +4,6 @@ package tests
 
 import (
 	"bytes"
-	"context"
 	"database/sql"
 	"encoding/json"
 	"fmt"
@@ -19,27 +18,18 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"business-management-saas/backend/configs"
 	"business-management-saas/backend/internal/app"
-	"business-management-saas/backend/pkg/database"
 	"business-management-saas/backend/pkg/security"
+	"business-management-saas/backend/tests/testutil"
 )
 
 func setupPhase2TestServer(t *testing.T) (http.Handler, *sql.DB, func()) {
 	t.Helper()
-	cfg, err := configs.Load()
-	require.NoError(t, err)
-
-	ctx := context.Background()
-	db, err := database.NewMySQL(ctx, cfg.MySQLDSN())
-	require.NoError(t, err)
+	db, cfg, cleanup := testutil.OpenTestDB(t)
 
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	router := app.NewRouter(cfg, db, log)
 
-	cleanup := func() {
-		_ = db.Close()
-	}
 	return router, db, cleanup
 }
 
