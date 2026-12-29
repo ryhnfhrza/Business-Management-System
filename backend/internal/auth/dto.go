@@ -45,20 +45,20 @@ type UserDTO struct {
 
 // BusinessSummaryDTO represents a business membership entry returned on /auth/me.
 type BusinessSummaryDTO struct {
-	ID                  string `json:"id"`
-	TenantID            string `json:"tenant_id"`
-	Name                string `json:"name"`
-	Category            string `json:"category,omitempty"`
-	BusinessModel       string `json:"business_model"`
-	EnableConsignment   bool   `json:"enable_consignment"`
-	EnableBatchExpiry   bool   `json:"enable_batch_expiry"`
-	AutoOpenCashDrawer  bool   `json:"auto_open_cash_drawer"`
-	Currency            string `json:"currency"`
-	Timezone            string `json:"timezone"`
-	TaxPercentage       string `json:"tax_percentage"`
-	Role                string `json:"role"`
-	PrimaryStoreID      string `json:"primary_store_id"`
-	PrimaryStoreName    string `json:"primary_store_name"`
+	ID                 string `json:"id"`
+	TenantID           string `json:"tenant_id"`
+	Name               string `json:"name"`
+	Category           string `json:"category,omitempty"`
+	BusinessModel      string `json:"business_model"`
+	EnableConsignment  bool   `json:"enable_consignment"`
+	EnableBatchExpiry  bool   `json:"enable_batch_expiry"`
+	AutoOpenCashDrawer bool   `json:"auto_open_cash_drawer"`
+	Currency           string `json:"currency"`
+	Timezone           string `json:"timezone"`
+	TaxPercentage      string `json:"tax_percentage"`
+	Role               string `json:"role"`
+	PrimaryStoreID     string `json:"primary_store_id"`
+	PrimaryStoreName   string `json:"primary_store_name"`
 }
 
 // MeResponse represents the authenticated user's profile, businesses, and active permissions.

@@ -90,8 +90,8 @@ export function useChangePassword() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: changePasswordApi,
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: AUTH_ME_QUERY_KEY });
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: AUTH_ME_QUERY_KEY });
     },
   });
 }

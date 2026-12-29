@@ -29,17 +29,17 @@ type Config struct {
 }
 
 var insecureSecretDefaults = map[string]bool{
-	"dev_session_secret":                  true,
-	"dev_csrf_secret":                     true,
-	"change_me_to_random_64_char_secret":  true,
+	"dev_session_secret":                      true,
+	"dev_csrf_secret":                         true,
+	"change_me_to_random_64_char_secret":      true,
 	"change_me_to_random_64_char_csrf_secret": true,
-	"change_me_in_local_env":              true,
-	"change_me_root_password":             true,
-	"kasirpassword":                       true,
-	"rootpassword":                        true,
-	"secret":                              true,
-	"changeme":                            true,
-	"password":                            true,
+	"change_me_in_local_env":                  true,
+	"change_me_root_password":                 true,
+	"kasirpassword":                           true,
+	"rootpassword":                            true,
+	"secret":                                  true,
+	"changeme":                                true,
+	"password":                                true,
 }
 
 // Load reads configuration from .env (if present) and OS environment variables.
