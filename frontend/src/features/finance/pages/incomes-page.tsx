@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -9,6 +10,9 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { formatRupiah, formatShortDate, todayInputDate } from '@/lib/format';
 import { useT } from '@/lib/i18n';
+import { useMe } from '@/features/auth/hooks/use-auth';
+import { useStores } from '@/features/stores/hooks/use-stores';
+import { enterpriseApi } from '@/features/enterprise/api/enterprise-api';
 import {
   useCreateIncome,
   useCreateIncomeCategory,
@@ -20,11 +24,13 @@ import {
 import type { IncomeDTO } from '../api/finance-api';
 
 const incomeSchema = z.object({
+  store_id: z.string().optional(),
   category_id: z.string().optional(),
   amount: z.coerce.number().int().positive('Nominal harus lebih dari 0'),
   description: z.string().trim().min(1, 'Deskripsi wajib diisi').max(255),
   income_date: z.string().min(1, 'Tanggal wajib diisi'),
   payment_method: z.string().optional(),
+  cash_account_id: z.string().optional(),
 });
 
 type IncomeFormValues = z.infer<typeof incomeSchema>;
@@ -32,6 +38,7 @@ type IncomeFormValues = z.infer<typeof incomeSchema>;
 export function IncomesPage() {
   const { tr } = useT();
   const [search, setSearch] = useState('');
+  const [storeFilter, setStoreFilter] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [page, setPage] = useState(1);
@@ -43,8 +50,19 @@ export function IncomesPage() {
   const [feedback, setFeedback] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
+  const { data: me } = useMe();
+  const activeRole = me?.active_role || '';
+  const isStoreManager = activeRole === 'STORE_MANAGER';
+
+  const { data: stores = [] } = useStores();
+  const { data: accounts = [] } = useQuery({
+    queryKey: ['cash-accounts'],
+    queryFn: enterpriseApi.listAccounts,
+  });
+
   const { data: categories = [] } = useIncomeCategories();
   const { data: listData, isLoading } = useIncomes({
+    store_id: isStoreManager ? undefined : storeFilter || undefined,
     search: search || undefined,
     category_id: categoryFilter || undefined,
     status: statusFilter || undefined,
@@ -61,27 +79,37 @@ export function IncomesPage() {
     register,
     handleSubmit,
     reset,
+    watch,
     formState: { errors, isSubmitting },
   } = useForm({
     resolver: zodResolver(incomeSchema),
     defaultValues: {
+      store_id: '',
       category_id: '',
       amount: 0,
       description: '',
       income_date: todayInputDate(),
       payment_method: 'CASH',
+      cash_account_id: '',
     },
   });
+
+  const selectedFormStoreId = watch('store_id') || '';
+  const validAccounts = accounts.filter(
+    (a) => a.is_active && (!selectedFormStoreId ? !a.store_id : !a.store_id || a.store_id === selectedFormStoreId),
+  );
 
   const openCreate = () => {
     setEditing(null);
     setErrorMsg(null);
     reset({
+      store_id: isStoreManager ? stores[0]?.id || '' : '',
       category_id: categories[0]?.id || '',
       amount: 0,
       description: '',
       income_date: todayInputDate(),
       payment_method: 'CASH',
+      cash_account_id: '',
     });
     setShowForm(true);
   };
@@ -90,11 +118,13 @@ export function IncomesPage() {
     setEditing(item);
     setErrorMsg(null);
     reset({
+      store_id: item.store_id || '',
       category_id: item.category_id || '',
       amount: item.amount,
       description: item.description,
       income_date: item.income_date.slice(0, 10),
       payment_method: item.payment_method || 'CASH',
+      cash_account_id: item.cash_account_id || '',
     });
     setShowForm(true);
   };
@@ -105,7 +135,9 @@ export function IncomesPage() {
     try {
       const payload = {
         ...values,
+        store_id: editing ? undefined : isStoreManager ? stores[0]?.id || undefined : values.store_id || null,
         category_id: values.category_id || null,
+        cash_account_id: editing ? undefined : values.cash_account_id || null,
       };
       if (editing) {
         await updateMutation.mutateAsync({ id: editing.id, payload });
@@ -195,6 +227,50 @@ export function IncomesPage() {
           </CardHeader>
           <CardContent>
             <form onSubmit={handleSubmit(onSubmit)} className="grid gap-4 md:grid-cols-2">
+              <div className="space-y-2">
+                <Label>Cakupan / Cabang</Label>
+                {editing ? (
+                  <Input
+                    disabled
+                    value={
+                      editing.store_id
+                        ? stores.find((s) => s.id === editing.store_id)?.name || editing.store_id
+                        : 'Pusat / Level Bisnis'
+                    }
+                  />
+                ) : isStoreManager ? (
+                  <Input disabled value={stores[0]?.name || 'Cabang Anda'} />
+                ) : (
+                  <select
+                    {...register('store_id')}
+                    className="w-full h-9 rounded-md border bg-background px-3 text-sm"
+                  >
+                    <option value="">Pusat / Level Bisnis</option>
+                    {stores.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name} ({s.code})
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </div>
+
+              <div className="space-y-2">
+                <Label>Akun Kas / Bank (Opsional)</Label>
+                <select
+                  {...register('cash_account_id')}
+                  disabled={Boolean(editing)}
+                  className="w-full h-9 rounded-md border bg-background px-3 text-sm disabled:opacity-60"
+                >
+                  <option value="">-- Tidak dihubungkan ke akun kas --</option>
+                  {validAccounts.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.name} ({a.store_name || 'Pusat'})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
               <div className="space-y-2">
                 <Label>Kategori</Label>
                 <select
@@ -299,6 +375,23 @@ export function IncomesPage() {
               />
             </div>
             <div className="flex flex-wrap gap-2">
+              {!isStoreManager && stores.length > 0 && (
+                <select
+                  value={storeFilter}
+                  onChange={(e) => {
+                    setStoreFilter(e.target.value);
+                    setPage(1);
+                  }}
+                  className="h-9 rounded-md border bg-background px-3 text-sm"
+                >
+                  <option value="">Semua Cabang (ALL)</option>
+                  {stores.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+                </select>
+              )}
               <select
                 value={categoryFilter}
                 onChange={(e) => {
@@ -343,6 +436,7 @@ export function IncomesPage() {
                   <tr className="border-b text-left text-muted-foreground">
                     <th className="py-2 pr-3">No. Dokumen</th>
                     <th className="py-2 pr-3">Tanggal</th>
+                    <th className="py-2 pr-3">Cakupan</th>
                     <th className="py-2 pr-3">Kategori</th>
                     <th className="py-2 pr-3">Deskripsi</th>
                     <th className="py-2 pr-3 text-right">Nominal</th>
@@ -355,6 +449,11 @@ export function IncomesPage() {
                     <tr key={item.id} className="border-b last:border-0">
                       <td className="py-2.5 pr-3 font-mono text-xs font-medium">{item.income_number}</td>
                       <td className="py-2.5 pr-3">{formatShortDate(item.income_date)}</td>
+                      <td className="py-2.5 pr-3 text-xs">
+                        {item.store_id
+                          ? stores.find((s) => s.id === item.store_id)?.name || item.store_id
+                          : 'Pusat / Level Bisnis'}
+                      </td>
                       <td className="py-2.5 pr-3">{item.category_name || '-'}</td>
                       <td className="py-2.5 pr-3 max-w-xs truncate">{item.description}</td>
                       <td className="py-2.5 pr-3 text-right font-semibold">{formatRupiah(item.amount)}</td>

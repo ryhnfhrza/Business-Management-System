@@ -230,6 +230,7 @@ func (s *service) GetDashboardSummary(ctx context.Context, businessID, storeID, 
 
 	incomeRows, err := s.queries.ListIncomes(ctx, db.ListIncomesParams{
 		BusinessID: businessID,
+		StoreID:    storeNull,
 		Status:     sql.NullString{String: "ACTIVE", Valid: true},
 		StartDate:  sql.NullTime{Time: dr.StartDate, Valid: true},
 		EndDate:    sql.NullTime{Time: dr.EndDate, Valid: true},
@@ -243,6 +244,7 @@ func (s *service) GetDashboardSummary(ctx context.Context, businessID, storeID, 
 
 	expenseRows, err := s.queries.ListExpenses(ctx, db.ListExpensesParams{
 		BusinessID: businessID,
+		StoreID:    storeNull,
 		Status:     sql.NullString{String: "ACTIVE", Valid: true},
 		StartDate:  sql.NullTime{Time: dr.StartDate, Valid: true},
 		EndDate:    sql.NullTime{Time: dr.EndDate, Valid: true},
@@ -260,6 +262,7 @@ func (s *service) GetDashboardSummary(ctx context.Context, businessID, storeID, 
 		BusinessID:    businessID,
 		ExpenseDate:   dr.StartDate,
 		ExpenseDate_2: dr.EndDate,
+		StoreID:       storeNull,
 	})
 	if err != nil {
 		return nil, apperrors.InternalError(err)
@@ -330,6 +333,7 @@ func (s *service) GetDashboardSummary(ctx context.Context, businessID, storeID, 
 
 	recentSaleRows, err := s.queries.ListSalesByBusiness(ctx, db.ListSalesByBusinessParams{
 		BusinessID: businessID,
+		StoreID:    storeNull,
 		Search:     sql.NullString{},
 		SortDir:    "DESC",
 		Limit:      5,
@@ -352,6 +356,7 @@ func (s *service) GetDashboardSummary(ctx context.Context, businessID, storeID, 
 
 	recentIncomeRows, err := s.queries.ListIncomes(ctx, db.ListIncomesParams{
 		BusinessID: businessID,
+		StoreID:    storeNull,
 		Search:     sql.NullString{},
 		Limit:      5,
 		Offset:     0,
@@ -374,6 +379,7 @@ func (s *service) GetDashboardSummary(ctx context.Context, businessID, storeID, 
 
 	recentExpenseRows, err := s.queries.ListExpenses(ctx, db.ListExpensesParams{
 		BusinessID: businessID,
+		StoreID:    storeNull,
 		Search:     sql.NullString{},
 		Limit:      5,
 		Offset:     0,
@@ -594,6 +600,7 @@ func (s *service) GetExpenseReport(ctx context.Context, businessID, storeID, per
 		BusinessID:    businessID,
 		ExpenseDate:   dr.StartDate,
 		ExpenseDate_2: dr.EndDate,
+		StoreID:       storeNull,
 	})
 	if err != nil {
 		return nil, apperrors.InternalError(err)
@@ -629,6 +636,7 @@ func (s *service) GetProfitLossReport(ctx context.Context, businessID, storeID, 
 		BusinessID:    businessID,
 		ExpenseDate:   dr.StartDate,
 		ExpenseDate_2: dr.EndDate,
+		StoreID:       storeNull,
 	})
 	if err != nil {
 		return nil, apperrors.InternalError(err)

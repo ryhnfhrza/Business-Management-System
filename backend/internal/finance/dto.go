@@ -24,6 +24,7 @@ type UpdateCategoryRequest struct {
 
 // CreateIncomeRequest creates a manual income entry.
 type CreateIncomeRequest struct {
+	StoreID       *string `json:"store_id"`
 	CategoryID    *string `json:"category_id"`
 	Amount        int64   `json:"amount"`
 	Description   string  `json:"description"`
@@ -34,6 +35,7 @@ type CreateIncomeRequest struct {
 
 // UpdateIncomeRequest updates a manual income entry.
 type UpdateIncomeRequest struct {
+	StoreID       *string `json:"store_id"`
 	CategoryID    *string `json:"category_id"`
 	Amount        int64   `json:"amount"`
 	Description   string  `json:"description"`
@@ -46,6 +48,7 @@ type UpdateIncomeRequest struct {
 type IncomeDTO struct {
 	ID            string    `json:"id"`
 	BusinessID    string    `json:"business_id"`
+	StoreID       *string   `json:"store_id"`
 	CategoryID    *string   `json:"category_id"`
 	CategoryName  *string   `json:"category_name,omitempty"`
 	IncomeNumber  string    `json:"income_number"`
@@ -64,6 +67,7 @@ type IncomeDTO struct {
 
 // CreateExpenseRequest creates an expense entry.
 type CreateExpenseRequest struct {
+	StoreID       *string `json:"store_id"`
 	CategoryID    string  `json:"category_id"`
 	Amount        int64   `json:"amount"`
 	Description   string  `json:"description"`
@@ -75,6 +79,7 @@ type CreateExpenseRequest struct {
 
 // UpdateExpenseRequest updates an expense entry.
 type UpdateExpenseRequest struct {
+	StoreID       *string `json:"store_id"`
 	CategoryID    string  `json:"category_id"`
 	Amount        int64   `json:"amount"`
 	Description   string  `json:"description"`
@@ -88,6 +93,7 @@ type UpdateExpenseRequest struct {
 type ExpenseDTO struct {
 	ID            string    `json:"id"`
 	BusinessID    string    `json:"business_id"`
+	StoreID       *string   `json:"store_id"`
 	CategoryID    string    `json:"category_id"`
 	CategoryName  string    `json:"category_name"`
 	ExpenseNumber string    `json:"expense_number"`
@@ -106,6 +112,7 @@ type ExpenseDTO struct {
 
 // ListQuery holds common filter parameters for incomes and expenses.
 type ListQuery struct {
+	StoreID    string
 	CategoryID string
 	Status     string
 	StartDate  string

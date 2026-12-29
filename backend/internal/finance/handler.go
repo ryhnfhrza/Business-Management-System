@@ -134,6 +134,7 @@ func (h *Handler) ListIncomes(w http.ResponseWriter, r *http.Request) {
 	tc, _ := authorization.GetTenantContext(r.Context())
 	page, limit := parsePageLimit(r)
 	items, total, err := h.service.ListIncomes(r.Context(), tc.BusinessID, ListQuery{
+		StoreID:    r.URL.Query().Get("store_id"),
 		CategoryID: r.URL.Query().Get("category_id"),
 		Status:     r.URL.Query().Get("status"),
 		StartDate:  r.URL.Query().Get("start_date"),
@@ -206,6 +207,7 @@ func (h *Handler) ListExpenses(w http.ResponseWriter, r *http.Request) {
 	tc, _ := authorization.GetTenantContext(r.Context())
 	page, limit := parsePageLimit(r)
 	items, total, err := h.service.ListExpenses(r.Context(), tc.BusinessID, ListQuery{
+		StoreID:    r.URL.Query().Get("store_id"),
 		CategoryID: r.URL.Query().Get("category_id"),
 		Status:     r.URL.Query().Get("status"),
 		StartDate:  r.URL.Query().Get("start_date"),

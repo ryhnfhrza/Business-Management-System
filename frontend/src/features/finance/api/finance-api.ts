@@ -23,6 +23,7 @@ export interface IncomeDTO {
   description: string;
   income_date: string;
   payment_method: string | null;
+  cash_account_id?: string | null;
   status: 'ACTIVE' | 'VOIDED';
   created_by: string;
   created_by_name: string;
@@ -41,6 +42,7 @@ export interface ExpenseDTO {
   description: string;
   expense_date: string;
   payment_method: string | null;
+  cash_account_id?: string | null;
   attachment_url: string | null;
   status: 'ACTIVE' | 'VOIDED';
   created_by: string;
@@ -64,6 +66,7 @@ export interface AuditLogDTO {
 }
 
 export interface FinanceListParams {
+  store_id?: string;
   category_id?: string;
   status?: string;
   start_date?: string;
@@ -74,19 +77,23 @@ export interface FinanceListParams {
 }
 
 export interface CreateIncomePayload {
+  store_id?: string | null;
   category_id?: string | null;
   amount: number;
   description: string;
   income_date: string;
   payment_method?: string;
+  cash_account_id?: string | null;
 }
 
 export interface CreateExpensePayload {
+  store_id?: string | null;
   category_id: string;
   amount: number;
   description: string;
   expense_date: string;
   payment_method?: string;
+  cash_account_id?: string | null;
   attachment_url?: string;
 }
 

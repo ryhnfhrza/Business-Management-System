@@ -39,11 +39,24 @@ func (s *service) Check(ctx context.Context) (StatusResponse, bool) {
 		status = "degraded"
 	}
 
-	return StatusResponse{
+	res := StatusResponse{
 		Status:   status,
 		Service:  s.appName,
 		Env:      s.appEnv,
 		Database: dbStatus,
 		TimeUTC:  time.Now().UTC().Format(time.RFC3339),
-	}, healthy
+	}
+	if s.appEnv == "test" {
+		if st := s.repo.Stats(); st != nil {
+			res.DBPool = &DBPoolStats{
+				MaxOpenConnections: st.MaxOpenConnections,
+				OpenConnections:    st.OpenConnections,
+				InUse:              st.InUse,
+				Idle:               st.Idle,
+				WaitCount:          st.WaitCount,
+				WaitDurationMs:     st.WaitDuration.Milliseconds(),
+			}
+		}
+	}
+	return res, healthy
 }

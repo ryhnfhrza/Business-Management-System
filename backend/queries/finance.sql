@@ -74,6 +74,7 @@ FROM incomes i
 LEFT JOIN income_categories ic ON ic.id = i.category_id AND ic.business_id = i.business_id
 INNER JOIN users u ON u.id = i.created_by
 WHERE i.business_id = ?
+  AND (sqlc.narg(store_id) IS NULL OR i.store_id = sqlc.narg(store_id))
   AND (sqlc.narg(category_id) IS NULL OR i.category_id = sqlc.narg(category_id))
   AND (sqlc.narg(status) IS NULL OR i.status = sqlc.narg(status))
   AND (sqlc.narg(start_date) IS NULL OR i.income_date >= sqlc.narg(start_date))
@@ -90,6 +91,7 @@ LIMIT ? OFFSET ?;
 SELECT COUNT(*) AS total
 FROM incomes i
 WHERE i.business_id = ?
+  AND (sqlc.narg(store_id) IS NULL OR i.store_id = sqlc.narg(store_id))
   AND (sqlc.narg(category_id) IS NULL OR i.category_id = sqlc.narg(category_id))
   AND (sqlc.narg(status) IS NULL OR i.status = sqlc.narg(status))
   AND (sqlc.narg(start_date) IS NULL OR i.income_date >= sqlc.narg(start_date))
@@ -136,6 +138,7 @@ FROM expenses e
 INNER JOIN expense_categories ec ON ec.id = e.category_id AND ec.business_id = e.business_id
 INNER JOIN users u ON u.id = e.created_by
 WHERE e.business_id = ?
+  AND (sqlc.narg(store_id) IS NULL OR e.store_id = sqlc.narg(store_id))
   AND (sqlc.narg(category_id) IS NULL OR e.category_id = sqlc.narg(category_id))
   AND (sqlc.narg(status) IS NULL OR e.status = sqlc.narg(status))
   AND (sqlc.narg(start_date) IS NULL OR e.expense_date >= sqlc.narg(start_date))
@@ -152,6 +155,7 @@ LIMIT ? OFFSET ?;
 SELECT COUNT(*) AS total
 FROM expenses e
 WHERE e.business_id = ?
+  AND (sqlc.narg(store_id) IS NULL OR e.store_id = sqlc.narg(store_id))
   AND (sqlc.narg(category_id) IS NULL OR e.category_id = sqlc.narg(category_id))
   AND (sqlc.narg(status) IS NULL OR e.status = sqlc.narg(status))
   AND (sqlc.narg(start_date) IS NULL OR e.expense_date >= sqlc.narg(start_date))
