@@ -15,6 +15,7 @@ const countExpenses = `-- name: CountExpenses :one
 SELECT COUNT(*) AS total
 FROM expenses e
 WHERE e.business_id = ?
+  AND (? IS NULL OR e.store_id = ?)
   AND (? IS NULL OR e.category_id = ?)
   AND (? IS NULL OR e.status = ?)
   AND (? IS NULL OR e.expense_date >= ?)
@@ -28,6 +29,7 @@ WHERE e.business_id = ?
 
 type CountExpensesParams struct {
 	BusinessID string         `json:"business_id"`
+	StoreID    sql.NullString `json:"store_id"`
 	CategoryID sql.NullString `json:"category_id"`
 	Status     sql.NullString `json:"status"`
 	StartDate  sql.NullTime   `json:"start_date"`
@@ -38,6 +40,8 @@ type CountExpensesParams struct {
 func (q *Queries) CountExpenses(ctx context.Context, arg CountExpensesParams) (int64, error) {
 	row := q.db.QueryRowContext(ctx, countExpenses,
 		arg.BusinessID,
+		arg.StoreID,
+		arg.StoreID,
 		arg.CategoryID,
 		arg.CategoryID,
 		arg.Status,
@@ -59,6 +63,7 @@ const countIncomes = `-- name: CountIncomes :one
 SELECT COUNT(*) AS total
 FROM incomes i
 WHERE i.business_id = ?
+  AND (? IS NULL OR i.store_id = ?)
   AND (? IS NULL OR i.category_id = ?)
   AND (? IS NULL OR i.status = ?)
   AND (? IS NULL OR i.income_date >= ?)
@@ -72,6 +77,7 @@ WHERE i.business_id = ?
 
 type CountIncomesParams struct {
 	BusinessID string         `json:"business_id"`
+	StoreID    sql.NullString `json:"store_id"`
 	CategoryID sql.NullString `json:"category_id"`
 	Status     sql.NullString `json:"status"`
 	StartDate  sql.NullTime   `json:"start_date"`
@@ -82,6 +88,8 @@ type CountIncomesParams struct {
 func (q *Queries) CountIncomes(ctx context.Context, arg CountIncomesParams) (int64, error) {
 	row := q.db.QueryRowContext(ctx, countIncomes,
 		arg.BusinessID,
+		arg.StoreID,
+		arg.StoreID,
 		arg.CategoryID,
 		arg.CategoryID,
 		arg.Status,
@@ -444,6 +452,7 @@ FROM expenses e
 INNER JOIN expense_categories ec ON ec.id = e.category_id AND ec.business_id = e.business_id
 INNER JOIN users u ON u.id = e.created_by
 WHERE e.business_id = ?
+  AND (? IS NULL OR e.store_id = ?)
   AND (? IS NULL OR e.category_id = ?)
   AND (? IS NULL OR e.status = ?)
   AND (? IS NULL OR e.expense_date >= ?)
@@ -459,6 +468,7 @@ LIMIT ? OFFSET ?
 
 type ListExpensesParams struct {
 	BusinessID string         `json:"business_id"`
+	StoreID    sql.NullString `json:"store_id"`
 	CategoryID sql.NullString `json:"category_id"`
 	Status     sql.NullString `json:"status"`
 	StartDate  sql.NullTime   `json:"start_date"`
@@ -491,6 +501,8 @@ type ListExpensesRow struct {
 func (q *Queries) ListExpenses(ctx context.Context, arg ListExpensesParams) ([]ListExpensesRow, error) {
 	rows, err := q.db.QueryContext(ctx, listExpenses,
 		arg.BusinessID,
+		arg.StoreID,
+		arg.StoreID,
 		arg.CategoryID,
 		arg.CategoryID,
 		arg.Status,
@@ -589,6 +601,7 @@ FROM incomes i
 LEFT JOIN income_categories ic ON ic.id = i.category_id AND ic.business_id = i.business_id
 INNER JOIN users u ON u.id = i.created_by
 WHERE i.business_id = ?
+  AND (? IS NULL OR i.store_id = ?)
   AND (? IS NULL OR i.category_id = ?)
   AND (? IS NULL OR i.status = ?)
   AND (? IS NULL OR i.income_date >= ?)
@@ -604,6 +617,7 @@ LIMIT ? OFFSET ?
 
 type ListIncomesParams struct {
 	BusinessID string         `json:"business_id"`
+	StoreID    sql.NullString `json:"store_id"`
 	CategoryID sql.NullString `json:"category_id"`
 	Status     sql.NullString `json:"status"`
 	StartDate  sql.NullTime   `json:"start_date"`
@@ -636,6 +650,8 @@ type ListIncomesRow struct {
 func (q *Queries) ListIncomes(ctx context.Context, arg ListIncomesParams) ([]ListIncomesRow, error) {
 	rows, err := q.db.QueryContext(ctx, listIncomes,
 		arg.BusinessID,
+		arg.StoreID,
+		arg.StoreID,
 		arg.CategoryID,
 		arg.CategoryID,
 		arg.Status,

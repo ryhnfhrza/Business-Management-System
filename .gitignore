@@ -36,6 +36,10 @@ coverage/
 playwright-report/
 test-results/
 playwright/.cache/
+tests/load/results/*.json
+tests/load/results/*.txt
+tests/load/results/*.jsonl
+!tests/load/results/example-summary.json
 
 # IDE
 .idea/

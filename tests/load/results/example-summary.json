@@ -1,0 +1,38 @@
+{
+  "metadata": {
+    "scenario": "health-check",
+    "stage": "5vu",
+    "app_env": "test",
+    "expected_db_name": "business_management_test",
+    "timestamp_utc": "2026-12-29T00:00:00.000Z",
+    "note": "Sanitized example summary format only — NOT measured benchmark data."
+  },
+  "http_metrics": {
+    "requests_total": 0,
+    "requests_per_sec": 0,
+    "failed_rate": 0,
+    "latency_ms": {
+      "avg": 0,
+      "min": 0,
+      "med": 0,
+      "p90": 0,
+      "p95": 0,
+      "p99": 0,
+      "max": 0
+    }
+  },
+  "custom_metrics": {
+    "http_429_count": 0,
+    "http_timeout_count": 0,
+    "unexpected_5xx_count": 0
+  },
+  "checks": {
+    "passes": 0,
+    "fails": 0
+  },
+  "observability": {
+    "database_pool": "NOT MEASURED (sql.DB.Stats() not exposed on backend)",
+    "mysql_slow_queries": "NOT MEASURED",
+    "docker_stats": "Captured separately by run-k6.ps1 when Docker containers are running"
+  }
+}

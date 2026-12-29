@@ -126,6 +126,7 @@ WHERE e.business_id = ?
   AND e.status = 'ACTIVE'
   AND e.expense_date >= ?
   AND e.expense_date <= ?
+  AND (sqlc.narg(store_id) IS NULL OR e.store_id = sqlc.narg(store_id))
 GROUP BY ec.id, ec.name
 ORDER BY total_amount DESC;
 

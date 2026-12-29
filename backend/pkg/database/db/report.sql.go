@@ -50,14 +50,16 @@ WHERE e.business_id = ?
   AND e.status = 'ACTIVE'
   AND e.expense_date >= ?
   AND e.expense_date <= ?
+  AND (? IS NULL OR e.store_id = ?)
 GROUP BY ec.id, ec.name
 ORDER BY total_amount DESC
 `
 
 type GetExpenseBreakdownByCategoryParams struct {
-	BusinessID    string    `json:"business_id"`
-	ExpenseDate   time.Time `json:"expense_date"`
-	ExpenseDate_2 time.Time `json:"expense_date_2"`
+	BusinessID    string         `json:"business_id"`
+	ExpenseDate   time.Time      `json:"expense_date"`
+	ExpenseDate_2 time.Time      `json:"expense_date_2"`
+	StoreID       sql.NullString `json:"store_id"`
 }
 
 type GetExpenseBreakdownByCategoryRow struct {
@@ -68,7 +70,13 @@ type GetExpenseBreakdownByCategoryRow struct {
 }
 
 func (q *Queries) GetExpenseBreakdownByCategory(ctx context.Context, arg GetExpenseBreakdownByCategoryParams) ([]GetExpenseBreakdownByCategoryRow, error) {
-	rows, err := q.db.QueryContext(ctx, getExpenseBreakdownByCategory, arg.BusinessID, arg.ExpenseDate, arg.ExpenseDate_2)
+	rows, err := q.db.QueryContext(ctx, getExpenseBreakdownByCategory,
+		arg.BusinessID,
+		arg.ExpenseDate,
+		arg.ExpenseDate_2,
+		arg.StoreID,
+		arg.StoreID,
+	)
 	if err != nil {
 		return nil, err
 	}

@@ -13,6 +13,29 @@ describe('ExpensesPage (MSW)', () => {
   it('renders expenses, validates form, and displays API error on failed submission', async () => {
     useBusinessStore.setState({ activeBusinessId: 'biz-1', activeStoreId: 'store-1' });
     server.use(
+      http.get(`${BASE}/auth/me`, () =>
+        HttpResponse.json({
+          success: true,
+          data: {
+            id: 'user-1',
+            active_business_id: 'biz-1',
+            active_role: 'OWNER',
+            businesses: [{ id: 'biz-1', name: 'Bisnis Test' }],
+          },
+        }),
+      ),
+      http.get(`${BASE}/stores`, () =>
+        HttpResponse.json({
+          success: true,
+          data: [{ id: 'store-1', name: 'Toko Utama', code: 'MAIN', is_primary: true }],
+        }),
+      ),
+      http.get(`${BASE}/cash-accounts`, () =>
+        HttpResponse.json({
+          success: true,
+          data: [],
+        }),
+      ),
       http.get(`${BASE}/expense-categories`, () =>
         HttpResponse.json({
           success: true,

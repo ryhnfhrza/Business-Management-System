@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -9,6 +10,8 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { formatRupiah, formatShortDate, todayInputDate } from '@/lib/format';
 import { useT } from '@/lib/i18n';
+import { useMe } from '@/features/auth/hooks/use-auth';
+import { useStores } from '@/features/stores/hooks/use-stores';
 import {
   useCreateExpense,
   useCreateExpenseCategory,
@@ -21,11 +24,13 @@ import type { ExpenseDTO } from '../api/finance-api';
 import { enterpriseApi } from '@/features/enterprise/api/enterprise-api';
 
 const expenseSchema = z.object({
+  store_id: z.string().optional(),
   category_id: z.string().min(1, 'Kategori pengeluaran wajib dipilih'),
   amount: z.coerce.number().int().positive('Nominal harus lebih dari 0'),
   description: z.string().trim().min(1, 'Deskripsi wajib diisi').max(255),
   expense_date: z.string().min(1, 'Tanggal wajib diisi'),
   payment_method: z.string().optional(),
+  cash_account_id: z.string().optional(),
   attachment_url: z.string().optional(),
 });
 
@@ -34,6 +39,7 @@ type ExpenseFormValues = z.infer<typeof expenseSchema>;
 export function ExpensesPage() {
   const { tr } = useT();
   const [search, setSearch] = useState('');
+  const [storeFilter, setStoreFilter] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [page, setPage] = useState(1);
@@ -46,8 +52,19 @@ export function ExpensesPage() {
   const [feedback, setFeedback] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
+  const { data: me } = useMe();
+  const activeRole = me?.active_role || '';
+  const isStoreManager = activeRole === 'STORE_MANAGER';
+
+  const { data: stores = [] } = useStores();
+  const { data: accounts = [] } = useQuery({
+    queryKey: ['cash-accounts'],
+    queryFn: enterpriseApi.listAccounts,
+  });
+
   const { data: categories = [] } = useExpenseCategories();
   const { data: listData, isLoading } = useExpenses({
+    store_id: isStoreManager ? undefined : storeFilter || undefined,
     search: search || undefined,
     category_id: categoryFilter || undefined,
     status: statusFilter || undefined,
@@ -65,28 +82,38 @@ export function ExpensesPage() {
     handleSubmit,
     reset,
     setValue,
+    watch,
     formState: { errors, isSubmitting },
   } = useForm({
     resolver: zodResolver(expenseSchema),
     defaultValues: {
+      store_id: '',
       category_id: '',
       amount: 0,
       description: '',
       expense_date: todayInputDate(),
       payment_method: 'CASH',
+      cash_account_id: '',
       attachment_url: '',
     },
   });
+
+  const selectedFormStoreId = watch('store_id') || '';
+  const validAccounts = accounts.filter(
+    (a) => a.is_active && (!selectedFormStoreId ? !a.store_id : !a.store_id || a.store_id === selectedFormStoreId),
+  );
 
   const openCreate = () => {
     setEditing(null);
     setErrorMsg(null);
     reset({
+      store_id: isStoreManager ? stores[0]?.id || '' : '',
       category_id: categories[0]?.id || '',
       amount: 0,
       description: '',
       expense_date: todayInputDate(),
       payment_method: 'CASH',
+      cash_account_id: '',
     });
     setShowForm(true);
   };
@@ -95,11 +122,13 @@ export function ExpensesPage() {
     setEditing(item);
     setErrorMsg(null);
     reset({
+      store_id: item.store_id || '',
       category_id: item.category_id,
       amount: item.amount,
       description: item.description,
       expense_date: item.expense_date.slice(0, 10),
       payment_method: item.payment_method || 'CASH',
+      cash_account_id: item.cash_account_id || '',
     });
     setShowForm(true);
   };
@@ -108,11 +137,16 @@ export function ExpensesPage() {
     setErrorMsg(null);
     setFeedback(null);
     try {
+      const payload = {
+        ...values,
+        store_id: editing ? undefined : isStoreManager ? stores[0]?.id || undefined : values.store_id || null,
+        cash_account_id: editing ? undefined : values.cash_account_id || null,
+      };
       if (editing) {
-        await updateMutation.mutateAsync({ id: editing.id, payload: values });
+        await updateMutation.mutateAsync({ id: editing.id, payload });
         setFeedback(`Pengeluaran ${editing.expense_number} berhasil diperbarui.`);
       } else {
-        const created = await createMutation.mutateAsync(values);
+        const created = await createMutation.mutateAsync(payload);
         setFeedback(`Pengeluaran ${created.expense_number} berhasil dicatat.`);
       }
       setShowForm(false);
@@ -189,6 +223,50 @@ export function ExpensesPage() {
           </CardHeader>
           <CardContent>
             <form onSubmit={handleSubmit(onSubmit)} className="grid gap-4 md:grid-cols-2">
+              <div className="space-y-2">
+                <Label>Cakupan / Cabang</Label>
+                {editing ? (
+                  <Input
+                    disabled
+                    value={
+                      editing.store_id
+                        ? stores.find((s) => s.id === editing.store_id)?.name || editing.store_id
+                        : 'Pusat / Level Bisnis'
+                    }
+                  />
+                ) : isStoreManager ? (
+                  <Input disabled value={stores[0]?.name || 'Cabang Anda'} />
+                ) : (
+                  <select
+                    {...register('store_id')}
+                    className="w-full h-9 rounded-md border bg-background px-3 text-sm"
+                  >
+                    <option value="">Pusat / Level Bisnis</option>
+                    {stores.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name} ({s.code})
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </div>
+
+              <div className="space-y-2">
+                <Label>Akun Kas / Bank (Opsional)</Label>
+                <select
+                  {...register('cash_account_id')}
+                  disabled={Boolean(editing)}
+                  className="w-full h-9 rounded-md border bg-background px-3 text-sm disabled:opacity-60"
+                >
+                  <option value="">-- Tidak dihubungkan ke akun kas --</option>
+                  {validAccounts.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.name} ({a.store_name || 'Pusat'})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
               <div className="space-y-2">
                 <Label>Kategori Pengeluaran</Label>
                 <select
@@ -322,6 +400,23 @@ export function ExpensesPage() {
               />
             </div>
             <div className="flex flex-wrap gap-2">
+              {!isStoreManager && stores.length > 0 && (
+                <select
+                  value={storeFilter}
+                  onChange={(e) => {
+                    setStoreFilter(e.target.value);
+                    setPage(1);
+                  }}
+                  className="h-9 rounded-md border bg-background px-3 text-sm"
+                >
+                  <option value="">Semua Cabang (ALL)</option>
+                  {stores.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+                </select>
+              )}
               <select
                 value={categoryFilter}
                 onChange={(e) => {
