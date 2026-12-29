@@ -81,3 +81,15 @@ func TestSanitizeCSVCell(t *testing.T) {
 	assert.Equal(t, "125000", SanitizeCSVCell("125000"))
 	assert.Equal(t, "", SanitizeCSVCell(""))
 }
+
+func TestResolvePeriod_Today_UTCCrossMidnight_AsiaJakarta(t *testing.T) {
+	// 2026-12-29 17:17:00 UTC == 2026-12-30 00:17:00 Asia/Jakarta (UTC+7)
+	nowUTC := time.Date(2026, 12, 29, 17, 17, 0, 0, time.UTC)
+
+	dr, err := ResolvePeriod("today", "", "", "Asia/Jakarta", nowUTC)
+	require.NoError(t, err)
+	assert.Equal(t, "2026-12-30", dr.StartDate.Format("2006-01-02"))
+	assert.Equal(t, "2026-12-30", dr.EndDate.Format("2006-01-02"))
+	assert.Equal(t, time.Date(2026, 12, 29, 17, 0, 0, 0, time.UTC), dr.StartUTC)
+	assert.Equal(t, time.Date(2026, 12, 30, 16, 59, 59, int(999*time.Millisecond), time.UTC), dr.EndUTC)
+}

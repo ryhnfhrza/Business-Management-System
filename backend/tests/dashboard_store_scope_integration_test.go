@@ -13,6 +13,13 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func businessTodayDate(t *testing.T, timezone string) string {
+	t.Helper()
+	loc, err := time.LoadLocation(timezone)
+	require.NoError(t, err, "failed to load timezone %s", timezone)
+	return time.Now().UTC().In(loc).Format("2006-01-02")
+}
+
 func TestDashboardStoreScopeAndDataIntegrity(t *testing.T) {
 	router, _, cleanup := setupPhase2TestServer(t)
 	defer cleanup()
@@ -81,7 +88,7 @@ func TestDashboardStoreScopeAndDataIntegrity(t *testing.T) {
 		"payments": []map[string]any{{"payment_method_id": cashID, "amount": 20000, "cash_received": 20000}},
 	}, ownerCookies, map[string]string{"X-Business-ID": bizID, "Idempotency-Key": uuid.NewString()}).Code)
 
-	today := time.Now().UTC().Format("2006-01-02")
+	today := businessTodayDate(t, "Asia/Jakarta")
 
 	// Income Cabang A: 30,000; Cabang B: 40,000
 	recIncA := doJSONReq(t, router, http.MethodPost, "/api/v1/incomes", map[string]any{

@@ -153,7 +153,7 @@ func TestPhase4_Inventory_StockInOutAdjust_Concurrency_RBAC(t *testing.T) {
 	assert.NotContains(t, recLow.Body.String(), "Produk Bisnis B")
 
 	// 6. Movement History Filtering & Tenant Isolation
-	today := time.Now().UTC().Format("2006-01-02")
+	today := businessTodayDate(t, "Asia/Jakarta")
 	recMov := doJSONReq(t, router, http.MethodGet, "/api/v1/inventory/movements?movement_type=ADJUSTMENT&start_date="+today+"&end_date="+today, nil, cookiesA, map[string]string{"X-Business-ID": bizA})
 	require.Equal(t, http.StatusOK, recMov.Code)
 	assert.Contains(t, recMov.Body.String(), "ADJUSTMENT")

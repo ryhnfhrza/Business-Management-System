@@ -10,6 +10,10 @@ backend/.env.*
 frontend/.env
 frontend/.env.*
 !frontend/.env.example
+*.pem
+*.key
+*.p12
+*.pfx
 
 # Go / Backend
 vendor/
@@ -36,9 +40,13 @@ coverage/
 playwright-report/
 test-results/
 playwright/.cache/
+playwright/.auth/
+blob-report/
+.eslintcache
 tests/load/results/*.json
 tests/load/results/*.txt
 tests/load/results/*.jsonl
+tests/load/results/*.csv
 !tests/load/results/example-summary.json
 
 # IDE
@@ -59,6 +67,8 @@ tmp/
 temp/
 *.tmp
 *.swp
+*.swo
+*.orig
 *.bak
 
 # Database, Backups & Runtime Uploads
@@ -77,6 +87,7 @@ PROJECT_GUIDELINES.md
 DESIGN.md
 docs/IMPLEMENTATION_ROADMAP.md
 docs/SECURITY_AUDIT_REPORT.md
+docs/CI_FAILURE_INVESTIGATION.md
 
 # Dummy Seed Scripts
 backend/cmd/seed/
