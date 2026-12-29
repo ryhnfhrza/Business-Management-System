@@ -57,12 +57,42 @@ Frontend akan berjalan di `http://localhost:5173`.
 ```bash
 # Unit test backend
 cd backend
-go test -v ./internal/... ./pkg/...
+go vet ./...
+go test -count=1 ./...
 
-# Integration test backend (membutuhkan MySQL aktif)
+# Integration test backend (wajib menggunakan database test terisolasi business_management_test)
 cd backend
-go test -v -tags=integration ./tests/...
+go test -tags=integration -count=1 ./tests/...
+
+# Unit & component test frontend (Vitest)
+cd frontend
+npm run test
+npm run build
+
+# Playwright E2E test (otomatis menjalankan backend test + Vite terhadap business_management_test)
+cd frontend
+npm run test:e2e
 ```
+
+## CI Pipeline (GitHub Actions)
+Workflow CI berada di `.github/workflows/ci.yml` dan otomatis berjalan pada:
+- `pull_request` ke branch `main` dan `develop`
+- `push` ke branch `develop`
+
+Job yang dijalankan:
+1. **Backend Quality:** `gofmt -l .`, `go vet ./...`, `go test -count=1 ./...`, `govulncheck ./...`
+2. **Frontend Quality:** `npm ci`, `npm audit --audit-level=low`, `npm run test`, `npm run build`
+3. **Security Scanning:** Gitleaks (`git` & `dir` dengan `--redact`) dan Semgrep (`p/golang`, `p/react`, `p/typescript`, `p/dockerfile`, `--error`)
+4. **Backend Integration Tests:** MySQL 8.0 (`business_management_test`), `migrate up`, `go test -tags=integration -count=1 ./tests/...`
+5. **Playwright E2E Tests:** MySQL 8.0 (`business_management_test`), `migrate up`, `npm run test:e2e`, upload artifact bila gagal
+6. **Final CI Summary:** Memastikan seluruh job wajib lulus
+
+### Rekomendasi Branch Protection (GitHub Settings)
+Untuk branch `main` dan `develop`, aktifkan melalui **Settings → Branches → Branch protection rules**:
+- Require a pull request before merging (minimal 1 approval untuk `main`)
+- Require status checks to pass before merging (`Final CI Summary` dan job individual)
+- Require conversation resolution before merging
+- Do not allow bypassing the above settings / blokir direct push ke `main`
 
 ## Struktur Proyek
 - `docs/` — Dokumentasi arsitektur, PRD, TDD, Database Design, ERD, API Spec, Business Rules, UI/UX, dan Roadmap.

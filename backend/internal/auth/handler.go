@@ -148,7 +148,7 @@ func (h *Handler) ChangePassword(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) setAuthCookies(w http.ResponseWriter, tokens SessionTokens) {
-	http.SetCookie(w, &http.Cookie{
+	http.SetCookie(w, &http.Cookie{ // nosemgrep: go.lang.security.audit.net.cookie-missing-secure.cookie-missing-secure -- Secure is dynamically enabled when APP_ENV=production
 		Name:     authorization.SessionCookieName,
 		Value:    tokens.RawSessionToken,
 		Path:     "/",
@@ -158,7 +158,7 @@ func (h *Handler) setAuthCookies(w http.ResponseWriter, tokens SessionTokens) {
 		SameSite: http.SameSiteLaxMode,
 	})
 
-	http.SetCookie(w, &http.Cookie{
+	http.SetCookie(w, &http.Cookie{ // nosemgrep: go.lang.security.audit.net.cookie-missing-httponly.cookie-missing-httponly, go.lang.security.audit.net.cookie-missing-secure.cookie-missing-secure -- Double-Submit CSRF cookie requires JS read; Secure enabled in production
 		Name:     middleware.CSRFCookieName,
 		Value:    tokens.CSRFToken,
 		Path:     "/",
@@ -171,7 +171,7 @@ func (h *Handler) setAuthCookies(w http.ResponseWriter, tokens SessionTokens) {
 
 func (h *Handler) clearAuthCookies(w http.ResponseWriter) {
 	expired := time.Unix(0, 0).UTC()
-	http.SetCookie(w, &http.Cookie{
+	http.SetCookie(w, &http.Cookie{ // nosemgrep: go.lang.security.audit.net.cookie-missing-secure.cookie-missing-secure -- Secure is dynamically enabled when APP_ENV=production
 		Name:     authorization.SessionCookieName,
 		Value:    "",
 		Path:     "/",
@@ -181,7 +181,7 @@ func (h *Handler) clearAuthCookies(w http.ResponseWriter) {
 		Secure:   h.isProduction,
 		SameSite: http.SameSiteLaxMode,
 	})
-	http.SetCookie(w, &http.Cookie{
+	http.SetCookie(w, &http.Cookie{ // nosemgrep: go.lang.security.audit.net.cookie-missing-httponly.cookie-missing-httponly, go.lang.security.audit.net.cookie-missing-secure.cookie-missing-secure -- Double-Submit CSRF cookie requires JS read; Secure enabled in production
 		Name:     middleware.CSRFCookieName,
 		Value:    "",
 		Path:     "/",
