@@ -33,6 +33,9 @@ coverage/
 .vite/
 *.tsbuildinfo
 *.local
+playwright-report/
+test-results/
+playwright/.cache/
 
 # IDE
 .idea/
