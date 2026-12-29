@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -79,7 +78,7 @@ func TestFinanceStoreScopeAndCashAccountIntegrity(t *testing.T) {
 	require.NoError(t, json.Unmarshal(recCat.Body.Bytes(), &catResp))
 	expCatID := catResp.Data.ID
 
-	today := time.Now().UTC().Format("2006-01-02")
+	today := businessTodayDate(t, "Asia/Jakarta")
 
 	// 1 & 12: Owner creates Business-Level income with Pusat account
 	recIncBiz := doJSONReq(t, router, http.MethodPost, "/api/v1/incomes", map[string]any{
